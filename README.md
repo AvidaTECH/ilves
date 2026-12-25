@@ -1,51 +1,116 @@
-<p align="center"><img src="assets/ilves-icon-black.svg" alt="Ilves icon" width="120"></p>
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ilves-icon-white.svg">
+    <img src="assets/ilves-icon-black.svg" alt="Ilves lynx icon" width="128">
+  </picture>
+  <h1>Ilves</h1>
+  <p><strong>Find quantum-vulnerable cryptography in Java and C# code, and see how to replace it.</strong></p>
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#fix-examples">Fix examples</a> ·
+    <a href="docs/ci.md">CI/CD</a> ·
+    <a href="docs/benchmark.md">Benchmark</a> ·
+    <a href="#limits">Limits</a>
+  </p>
+</div>
 
-# Ilves
+> [!NOTE]
+> **Early development.** Ilves is not published as a package yet. Expect missing findings and changes.
 
-Find quantum-vulnerable cryptography in Java and C# code, and see how to replace it.
+RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
 
-> **Early development.** Not published yet. Expect missing findings and changes.
+- **Shows the fix.** Complete Java and .NET programs for ML-KEM and ML-DSA, not only a warning.
+- **Follows your code.** Finds algorithms passed through constants, helper methods and constructors in other files.
+- **Stays private.** No account and no telemetry. Your code stays on your machine and is never built or run.
+- **Fits your pipeline.** One command, clear exit codes, and SARIF, CycloneDX and JSON reports.
 
-## Try it
+## Quick start
 
-You need Node.js 22.18 or newer.
+You need [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```sh
 git clone https://github.com/AvidaTECH/ilves && cd ilves
 npm ci --ignore-scripts && npm run build
-node dist/cli.js scan path/to/project
+node dist/cli.js scan examples/shop
 ```
+
+Result, with the long fix texts shortened:
+
+```text
+Quantum readiness: D
+
+2 places with quantum-vulnerable crypto in 2 files.
+
+HIGH (1)
+  src/main/java/shop/Orders.java:12  RSA/ECB/OAEPWithSHA-256AndMGF1Padding, encryption  [ILVES-RSA-ENCRYPTION]
+  Fix for encryption: No drop-in replacement. ML-KEM (FIPS 203) agrees on a shared secret and ...
+  Code examples: ilves recipe java-encrypt, ilves recipe java-encrypt-bouncycastle
+
+MEDIUM (1)
+  src/main/java/shop/Orders.java:18  SHA256withRSA, signature  [ILVES-RSA-SIGNATURE]
+    algorithm set at src/main/java/shop/Names.java:4
+  Fix for signature: Move to ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) as a conservative choice. ...
+  Code examples: ilves recipe java-sign, ilves recipe java-sign-bouncycastle
+```
+
+To scan your own project, replace `examples/shop` with its folder or an `https` repository URL. The network is used only to clone a URL you pass in.
+
+## Options
 
 | Option | What it does |
 |---|---|
-| `--json <file>` | Write a JSON report |
-| `--sarif <file>` | Write a SARIF report for code scanning tools |
 | `--fail-on <severity>` | Exit with code 1 at `high`, `medium` or `low` and above |
-| `--all` | Show every finding |
+| `--sarif <file>` | Report for code scanning tools |
+| `--cbom <file>` | CycloneDX 1.6 list of the algorithms found |
+| `--json <file>` | Full report |
+| `--all` | Show every finding in the terminal |
 
-Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan.
-
-Your code stays on your machine. There is no telemetry. The network is used only when you pass a repository URL to clone. Scanned code is never built or run.
+Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan. See [Ilves in CI/CD](docs/ci.md).
 
 ## What it finds
 
-RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal in:
+RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal.
 
-- **Java:** JCA/JCE, Bouncy Castle, and JWT libraries (jjwt, Auth0, Nimbus, jose4j, Spring Security)
-- **C#:** System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel and jose-jwt
+| Language | Libraries |
+|---|---|
+| Java | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security |
+| C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt |
 
-It follows constants, helper methods and constructors across files. The [grade](docs/grading.md) is a summary, not a security certification.
+Test code is counted separately. MD5, SHA-1 and AES are not reported, because this kind of quantum attack does not break them.
+
+## Fix examples
+
+```sh
+node dist/cli.js recipe java-encrypt
+```
+
+| Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle |
+|---|---|---|---|---|
+| RSA encryption, with ML-KEM | `java-encrypt` | `java-encrypt-bouncycastle` | `dotnet-encrypt` | `dotnet-bouncycastle` |
+| Signatures, with ML-DSA | `java-sign` | `java-sign-bouncycastle` | `dotnet-sign` | `dotnet-bouncycastle` |
+
+Every example is compiled and run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer.
+
+They show the new crypto. They do not migrate existing keys, stored data or protocols.
+
+## Grade
+
+| A | B | C | D | F |
+|---|---|---|---|---|
+| Nothing found | Possible hybrids only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
+
+The grade is a summary of what Ilves found in code, not a security certification. See [how it works](docs/grading.md).
 
 ## Limits
 
-- Source code only: no dependencies, configuration, certificates or TLS settings.
-- Algorithms chosen at run time are listed as not checked.
-- Fix advice is text for now. Tested code examples are planned.
+- Reads source code only: no dependencies, configuration, certificates or TLS settings.
+- Lists algorithms chosen at run time as not checked.
+- Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 
 ## Planned
 
-Tested before/after code, a GitHub Action, a CycloneDX CBOM and Kotlin support.
+A published package, Kotlin support, and detection of cloud key services.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+[Apache-2.0](LICENSE). Copyright 2026 Avida TECH OÜ. See [NOTICE](NOTICE) for third-party parsers.
