@@ -93,6 +93,13 @@ test('marks test code and leaves it out of the grade', async () => {
   assert.equal(gradeOf([], 0), null);
 });
 
+test('skips build output but not packages with the same name', async () => {
+  const code = 'import javax.crypto.*; class A { void m() throws Exception { Cipher.getInstance("RSA"); } }';
+  const paths = ['out/A.java', 'app/build/A.java', 'app/src/main/java/shop/adapter/out/A.java', 'app/src/shop/build/A.java', 'src/App/obj/A.java', 'app/src/main/java/shop/bin/A.java'];
+  const result = await scan(project(Object.fromEntries(paths.map((path) => [path, code]))));
+  assert.deepEqual(result.detections.map((d) => d.file).sort(), ['app/src/main/java/shop/adapter/out/A.java', 'app/src/main/java/shop/bin/A.java', 'app/src/shop/build/A.java']);
+});
+
 test('does not follow symbolic links or read huge files', async () => {
   const outside = project({ 'Secret.java': 'import javax.crypto.*; class Secret { void m() throws Exception { Cipher.getInstance("RSA"); } }' });
   const root = project({ 'Huge.java': ' '.repeat(MAX_FILE_BYTES + 1) });

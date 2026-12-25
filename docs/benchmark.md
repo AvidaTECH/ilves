@@ -2,6 +2,7 @@
 
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
+- [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
 
 ## Java and C#
 
@@ -68,7 +69,7 @@ Run on 26 December 2026. The repos were chosen and the answer list was frozen be
 - **The answer list had mistakes.** Two entries were inside comments and were removed after the run. Ilves also reported 9 places that were not on the list. All 9 were read by hand and are real.
 - **The same person wrote Ilves and the answer list**, as above.
 
-After the test, Ilves learned Android's `KeyProperties` constants and how to follow values through properties and extension functions. It now finds 64 of the 67, but that is no longer a fair test. Nimbus classes such as `ECKeyGenerator` and `RSASSASigner` still need rules, for Java too.
+After the test, Ilves learned Android's `KeyProperties` constants and how to follow values through properties and extension functions. It now finds 64 of the 67, but that is no longer a fair test. Rules for the Nimbus classes were added later and tested on other repos, see below.
 
 | Repo | Commit | Kotlin files | Time |
 |---|---|---|---|
@@ -78,3 +79,22 @@ After the test, Ilves learned Android's `KeyProperties` constants and how to fol
 | element-hq/element-x-android | `1ebe724` | 4,504 | 4.4 s |
 
 Across all 14,390 files scanned in these repos, 209 could not be fully parsed. Ilves still scans the rest of such a file and lists it in the JSON report.
+
+## Nimbus JOSE classes
+
+Run on 26 December 2026, after adding rules for classes such as `ECKeyGenerator` and `RSASSASigner`. The repos were chosen and every place that creates one of these classes was listed before Ilves ran. This test covers only these classes, not other crypto in the repos.
+
+| Repo | Commit | Outside test code | In test code |
+|---|---|---|---|
+| pac4j/pac4j (Java) | `5673228` | 20/20 | 56/56 |
+| mitreid-connect/OpenID-Connect-Java-Spring-Server (Java) | `d074573` | 8/8 | none |
+| eu-digital-identity-wallet/eudi-srv-pid-issuer (Kotlin) | `bb1e7ca` | 1/9 | 36/46 |
+| spring-projects/spring-security (Java, Kotlin) | `c09e55a` | none | 17/17 |
+| **Total** | | **29/37** | **109/119** |
+
+All 18 misses were in one repo, and none was about Nimbus:
+
+- Ilves skipped source folders named `out`, because build output often has that name. It read only 61 of 138 files there and gave no warning.
+- The parser does not know Kotlin's context parameters and lost the code around them.
+
+Both are fixed. Ilves now finds all 156, but that is no longer a fair test. The other repos on this page were scanned again after the folder fix, and their results did not change.

@@ -25,6 +25,9 @@ function valueOf(node: Node): Node | undefined {
   return equals < 0 ? undefined : node.children.slice(equals + 1).find((child): child is Node => child !== null && child.isNamed && !child.isExtra);
 }
 
+const CONTEXT_PARAMETERS =
+  /^[ \t]*context[ \t]*\((?:[^()]|\([^()]*\))*\)(?=\s*(?:@|(?:fun|val|var|public|private|protected|internal|override|suspend|operator|infix|inline|abstract|open|final|tailrec|actual|expect)\b))/gm;
+
 /** Kotlin puts functions outside any class into a class named after the file. */
 function topLevelClass(root: Node, path: string): string {
   for (const annotation of named(root).filter((child) => child.type === 'file_annotation')) {
@@ -33,6 +36,14 @@ function topLevelClass(root: Node, path: string): string {
   }
   const base = (path.split('/').pop() ?? '').replace(/\.kts?$/i, '').replace(/\W/g, '_');
   return base.charAt(0).toUpperCase() + base.slice(1) + 'Kt';
+}
+
+/**
+ * Blanks out context parameters, as in 'context(log: Logger) fun run()'. The grammar does not know them and would lose
+ * the code around them. Line numbers stay the same.
+ */
+export function hideContextParameters(text: string): string {
+  return text.replace(CONTEXT_PARAMETERS, (match) => match.replace(/[^\r\n]/g, ' '));
 }
 
 export function readKotlin(root: Node, path: string): SourceFile {
