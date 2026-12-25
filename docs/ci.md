@@ -8,7 +8,7 @@ Add one step after the checkout:
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: AvidaTECH/ilves@main
+- uses: AvidaTECH/ilves@<commit ID>
   with:
     fail-on: high
 ```
@@ -20,7 +20,7 @@ Add one step after the checkout:
 | `sarif` | `ilves.sarif` | SARIF report |
 | `cbom` | `ilves.cbom.json` | CycloneDX report |
 
-`@main` follows every change. Use a full commit ID instead if you need a fixed version.
+Replace `<commit ID>` with the full commit ID of a [release](https://github.com/AvidaTECH/ilves/releases). `@main` works too, but then every change to Ilves runs in your pipeline without a check.
 
 To show results under Security, upload the SARIF file with `github/codeql-action/upload-sarif`.
 
@@ -29,8 +29,11 @@ To show results under Security, upload the SARIF file with `github/codeql-action
 GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
-npx --yes ilves@0.1.0 scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
+npm install --global ilves@0.1.0
+ilves scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
 ```
+
+Use the global install, not `npx`. `npx` runs a copy of `ilves` from the project if there is one, so a pull request could replace the scanner.
 
 | Exit code | Meaning |
 |---|---|

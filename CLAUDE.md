@@ -15,6 +15,8 @@ Command line scanner that finds quantum-vulnerable cryptography in Java, Kotlin 
 - `src/languages/` has one adapter per language. Each turns a syntax tree into the shared model in `src/model.ts`.
 - `src/engine.ts` resolves names, constants and helper methods across files and finds the calls. It works on the shared model, not on syntax trees.
 - `src/rules.ts` holds the crypto APIs as data. `src/algorithms.ts` reads algorithm names.
+- `src/read.ts` reads files in threads (`src/worker.ts`) and survives files that crash or hang.
+- `src/inventory.ts` holds the rules for `--all-crypto`. They must never change findings or the grade.
 - `src/findings.ts`, `src/grade.ts`, `src/report.ts` and `src/cbom.ts` make the results and reports.
 - `recipes/` has the fix examples. `test/fixtures/` has the test code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a rule.
 

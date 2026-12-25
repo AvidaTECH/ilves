@@ -17,8 +17,11 @@ export interface Report {
 
 const SHOWN_PER_SEVERITY = 10;
 
-/** File names and code come from the scanned project, so control and invisible characters are removed before printing. */
-const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?');
+/**
+ * File names and code come from the scanned project, so control and invisible characters are removed before printing.
+ * GitHub Actions reads '::' and '##[' in the output as commands, so these are split.
+ */
+export const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?').replace(/:(?=:)/g, ': ').replace(/##\[/g, '## [');
 const plural = (count: number, word: string): string => count + ' ' + word + (count === 1 ? '' : 's');
 const purposeText = ({ purpose, service }: Finding): string => (purpose === 'unknown' ? 'key with unclear purpose' : purpose.replace('-', ' ')) + (service ? ' in ' + service : '');
 
@@ -50,7 +53,7 @@ export function toText(report: Report, showAll: boolean): string {
   if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more place') + ', not counted.');
   if (report.unresolved.length > 0) lines.push('Not checked: ' + plural(report.unresolved.length, 'crypto call') + ' with an algorithm chosen at run time. See the JSON report.');
   if (report.filesWithSyntaxErrors.length > 0) lines.push('Partly read: ' + plural(report.filesWithSyntaxErrors.length, 'file') + ' with syntax errors.');
-  if (report.skipped.length > 0) lines.push('Skipped: ' + plural(report.skipped.length, 'path') + ' too large or unreadable.');
+  if (report.skipped.length > 0) lines.push('Skipped: ' + plural(report.skipped.length, 'path') + ' too large, too complex or unreadable. See the JSON report.');
   lines.push(GRADE_NOTE);
   return lines.join('\n') + '\n';
 }

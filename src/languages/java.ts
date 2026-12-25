@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_NAME, withoutQuotes, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -45,7 +45,7 @@ function toExpr(node: Node | null): Expr {
   if (!node) return { k: 'unknown' };
   switch (node.type) {
     case 'string_literal':
-      return { k: 'str', v: node.text.replace(/^"+|"+$/g, ''), line: lineOf(node) };
+      return { k: 'str', v: withoutQuotes(node.text), line: lineOf(node) };
     case 'identifier':
     case 'field_access':
       return { k: 'ref', path: pathOf(node), line: lineOf(node) };
@@ -55,7 +55,7 @@ function toExpr(node: Node | null): Expr {
       return toExpr(node.childForFieldName('value'));
     case 'binary_expression':
       if (node.childForFieldName('operator')?.text !== '+') return { k: 'unknown' };
-      return { k: 'concat', parts: [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))] };
+      return concatExpr(toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right')));
     case 'ternary_expression':
       return { k: 'alt', options: [toExpr(node.childForFieldName('consequence')), toExpr(node.childForFieldName('alternative'))] };
     case 'method_invocation':

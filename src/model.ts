@@ -107,6 +107,22 @@ export function addValue(map: Map<string, Variable>, name: string, type: string,
   }
 }
 
+/** Joins parts of a text. A long 'a + b + c' becomes one flat list instead of a deep tree. */
+export function concatExpr(left: Expr, right: Expr): Expr {
+  if (left.k !== 'concat') return { k: 'concat', parts: [left, right] };
+  left.parts.push(right);
+  return left;
+}
+
+/** Removes the quotes around a text. A regular expression would be slow on a text made of quotes. */
+export function withoutQuotes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (text[start] === '"') start++;
+  while (end > start && text[end - 1] === '"') end--;
+  return text.slice(start, end);
+}
+
 /** Calls whose last argument is used when a value is missing, with their number of arguments. */
 const DEFAULT_CALLS = new Map([
   ['orElse', 1],

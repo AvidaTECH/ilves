@@ -11,6 +11,7 @@ import { gradeOf } from '../src/grade.ts';
 import { projectName, toMetrics } from '../src/metrics.ts';
 import { readFiles } from '../src/read.ts';
 import { readRecipe, recipeNames, recipesFor } from '../src/recipes.ts';
+import { clean } from '../src/report.ts';
 import { scan } from '../src/scan.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
@@ -176,6 +177,45 @@ test('metrics: totals without file names', async () => {
   for (const line of ['ilves_findings{' + label + ',severity="high"} 0', 'ilves_findings{' + label + ',severity="medium"} 1', 'ilves_other_crypto{' + label + ',algorithm="SHA-2",weak="false"} 1']) assert.ok(text.includes(line + '\n'), line);
   assert.ok(!text.includes('A.java'));
   assert.deepEqual(['https://user:secret@example.com/team/shop.git/', '/work/shop/', 'C:\\work\\shop'].map(projectName), ['shop', 'shop', 'shop']);
+});
+
+test('hostile code does not stop the scan or hide other files', async () => {
+  const good = 'import javax.crypto.*; class Good { void m() throws Exception { Cipher.getInstance("RSA"); } }';
+  const copies = Array.from({ length: 8 }, (_, i) => ('a' + i + ' = a' + ((i + 1) % 8) + '; ').repeat(20)).join('\n');
+  const result = await scan(
+    project({
+      'Good.java': good,
+      'Names.cs': 'class A { constructor F(string x) { G(constructor.x, toString.y); } }',
+      'Long.java': 'class Long { String s = "a"' + '+"a"'.repeat(3000) + '; }',
+      'Deep.java': 'class Deep { int x = ' + '('.repeat(5000) + '1' + ')'.repeat(5000) + '; }',
+      'Copies.java': 'import javax.crypto.*; class Copies { String a0,a1,a2,a3,a4,a5,a6,a7; void m() throws Exception {\n' + copies + '\nCipher.getInstance(a0); } }',
+      'Quotes.cs': 'class Q { string x = @"a' + '"'.repeat(200_000) + 'b"; }',
+      'Ifs.cs': '#if A\n'.repeat(50_000) + '#else\n',
+    }),
+  );
+  assert.deepEqual(result.detections.map((d) => d.file), ['Good.java']);
+});
+
+test('a file that takes too long is skipped, and the others are read', async () => {
+  const root = project({ 'A.java': 'class A {}' });
+  const files = [{ path: 'A.java', language: 'java' as const }];
+  assert.deepEqual(await readFiles(root, files, 1, { batch: 1, file: 0 }), ['too complex']);
+  assert.equal((await readFiles(root, [...files, ...files], 1, { batch: 0, file: 20_000 })).filter((parsed) => typeof parsed !== 'string').length, 2);
+});
+
+test('a report replaces a link instead of writing through it', { skip: process.platform === 'win32' }, () => {
+  const outside = project({ 'keep.txt': 'keep' });
+  const root = project({ 'A.java': 'class A {}' });
+  symlinkSync(join(outside, 'keep.txt'), join(root, 'ilves.json'));
+  assert.equal(spawnSync(process.execPath, [cli, 'scan', root, '--json', join(root, 'ilves.json')]).status, 0);
+  assert.equal(readFileSync(join(outside, 'keep.txt'), 'utf8'), 'keep');
+  assert.equal(JSON.parse(readFileSync(join(root, 'ilves.json'), 'utf8')).tool, 'ilves');
+});
+
+test('output has no passwords from URLs and no GitHub commands', () => {
+  const run = (target: string) => spawnSync(process.execPath, [cli, 'scan', target], { encoding: 'utf8' });
+  assert.ok(!run('http://user:secret@example.com/a.git').stderr.includes('secret'));
+  assert.equal(clean('::error::x ##[group]' + String.fromCharCode(27)), ': :error: :x ## [group]?');
 });
 
 test('every recipe can be shown, and every finding has one', async () => {
