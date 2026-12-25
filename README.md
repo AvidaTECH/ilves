@@ -4,7 +4,7 @@
     <img src="assets/ilves-icon-black.svg" alt="Ilves lynx icon" width="128">
   </picture>
   <h1>Ilves</h1>
-  <p><strong>Find quantum-vulnerable cryptography in Java and C# code, and see how to replace it.</strong></p>
+  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin and C# code, and see how to replace it.</strong></p>
   <p>
     <a href="#quick-start">Quick start</a> ·
     <a href="#fix-examples">Fix examples</a> ·
@@ -73,7 +73,7 @@ RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal.
 
 | Language | Libraries |
 |---|---|
-| Java | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security |
+| Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security |
 | C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt |
 
 Test code is counted separately. MD5, SHA-1 and AES are not reported, because this kind of quantum attack does not break them.
@@ -91,7 +91,7 @@ node dist/cli.js recipe java-encrypt
 
 Every example is compiled and run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer.
 
-They show the new crypto. They do not migrate existing keys, stored data or protocols.
+Kotlin code can use the Java examples. They show the new crypto. They do not migrate existing keys, stored data or protocols.
 
 ## Grade
 
@@ -105,11 +105,12 @@ The grade is a summary of what Ilves found in code, not a security certification
 
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
+- Does not know the key and signer classes of Nimbus JOSE yet, only its algorithm names.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 
 ## Planned
 
-A published package, Kotlin support, and detection of cloud key services.
+A published package and detection of cloud key services.
 
 ## Licence
 

@@ -18,11 +18,20 @@ export interface Variable {
   values: Value[];
 }
 
+export interface Param {
+  name: string;
+  type: string;
+  /** The default value, in languages that have them. */
+  fallback?: Expr;
+}
+
 export interface Method {
   cls: string;
   name: string;
-  params: { name: string; type: string }[];
+  params: Param[];
   returns: string;
+  /** True for a function that can be called on a value of another type, as in Kotlin. */
+  extension?: boolean;
   locals: Map<string, Variable>;
   results: Expr[];
 }
@@ -32,6 +41,8 @@ export interface Call {
   /** Receiver and name, such as ['Signature', 'getInstance']. '?' stands for a receiver that is not a plain name. */
   path: string[];
   args: Expr[];
+  /** Names of named arguments, by position. */
+  argNames?: (string | undefined)[];
   line: number;
   cls: string;
   method: Method | null;
@@ -44,12 +55,18 @@ export interface Ref {
   compared: boolean;
 }
 
-export type LanguageId = 'java' | 'csharp';
+export type LanguageId = 'java' | 'kotlin' | 'csharp';
+
+/** Languages on the same platform use the same crypto libraries, so they share their rules. */
+export type Platform = 'jvm' | 'dotnet';
 
 export interface SourceFile {
   path: string;
   language: LanguageId;
+  platform: Platform;
   namespace: string;
+  /** The class that holds functions and constants written outside any class, as in Kotlin. */
+  topLevel?: string;
   /** Imported names. A trailing '.*' marks a whole package or namespace. */
   imports: string[];
   calls: Call[];
@@ -67,6 +84,7 @@ export function emptyFile(path: string, language: LanguageId): SourceFile {
   return {
     path,
     language,
+    platform: language === 'csharp' ? 'dotnet' : 'jvm',
     namespace: '',
     imports: [],
     calls: [],

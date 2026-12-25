@@ -1,5 +1,5 @@
 import type { Family, NameKind, Purpose } from './algorithms.ts';
-import type { LanguageId } from './model.ts';
+import type { Platform } from './model.ts';
 
 /** An API that receives the algorithm as text, such as Signature.getInstance("SHA256withRSA"). */
 export interface NamedApi {
@@ -22,8 +22,8 @@ const BC_JAVA = ['org.bouncycastle'];
 const BC_NET = ['Org.BouncyCastle'];
 const NET = ['System.Security.Cryptography'];
 
-export const NAMED_APIS: Record<LanguageId, NamedApi[]> = {
-  java: [
+export const NAMED_APIS: Record<Platform, NamedApi[]> = {
+  jvm: [
     { type: 'KeyPairGenerator', member: 'getInstance', packages: JCA, arg: 0, kind: 'key' },
     { type: 'KeyFactory', member: 'getInstance', packages: JCA, arg: 0, kind: 'key' },
     { type: 'Signature', member: 'getInstance', packages: JCA, arg: 0, kind: 'signature' },
@@ -31,7 +31,7 @@ export const NAMED_APIS: Record<LanguageId, NamedApi[]> = {
     { type: 'KeyAgreement', member: 'getInstance', packages: JCA, arg: 0, kind: 'agreement' },
     { type: 'JcaContentSignerBuilder', member: 'new', packages: BC_JAVA, arg: 0, kind: 'signature' },
   ],
-  csharp: [
+  dotnet: [
     { type: 'AsymmetricAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'key' },
     { type: 'SignerUtilities', member: 'GetSigner', packages: BC_NET, arg: 0, kind: 'signature' },
     { type: 'SignerUtilities', member: 'InitSigner', packages: BC_NET, arg: 0, kind: 'signature' },
@@ -43,10 +43,24 @@ export const NAMED_APIS: Record<LanguageId, NamedApi[]> = {
 };
 
 /** Types that hand out crypto objects. A helper that returns one of these and takes a name is treated as a wrapper. */
-export const RETURNED_KIND: Record<LanguageId, Record<string, NameKind>> = {
-  java: { KeyPairGenerator: 'key', KeyFactory: 'key', Signature: 'signature', Cipher: 'cipher', KeyAgreement: 'agreement' },
-  csharp: { ISigner: 'signature', IBasicAgreement: 'agreement', IAsymmetricCipherKeyPairGenerator: 'key' },
+export const RETURNED_KIND: Record<Platform, Record<string, NameKind>> = {
+  jvm: { KeyPairGenerator: 'key', KeyFactory: 'key', Signature: 'signature', Cipher: 'cipher', KeyAgreement: 'agreement' },
+  dotnet: { ISigner: 'signature', IBasicAgreement: 'agreement', IAsymmetricCipherKeyPairGenerator: 'key' },
 };
+
+/** Android constants that stand for algorithm names, as documented for android.security.keystore.KeyProperties. */
+export const KNOWN_CONSTANTS = new Map([
+  ['KeyProperties.KEY_ALGORITHM_RSA', 'RSA'],
+  ['KeyProperties.KEY_ALGORITHM_EC', 'EC'],
+  ['KeyProperties.KEY_ALGORITHM_AES', 'AES'],
+  ['KeyProperties.BLOCK_MODE_CBC', 'CBC'],
+  ['KeyProperties.BLOCK_MODE_ECB', 'ECB'],
+  ['KeyProperties.BLOCK_MODE_GCM', 'GCM'],
+  ['KeyProperties.ENCRYPTION_PADDING_NONE', 'NoPadding'],
+  ['KeyProperties.ENCRYPTION_PADDING_PKCS7', 'PKCS7Padding'],
+  ['KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1', 'PKCS1Padding'],
+  ['KeyProperties.ENCRYPTION_PADDING_RSA_OAEP', 'OAEPPadding'],
+]);
 
 const table = (packages: string[], entries: [string, Family, Purpose][]): Map<string, FixedApi> =>
   new Map(entries.flatMap(([names, family, purpose]) => names.split(' ').map((name): [string, FixedApi] => [name, { packages, family, purpose }])));
@@ -67,9 +81,9 @@ const BOUNCY_CASTLE: [string, Family, Purpose][] = [
 ];
 
 /** Constructors, keyed by lower-case type name. */
-export const CONSTRUCTORS: Record<LanguageId, Map<string, FixedApi>> = {
-  java: table(BC_JAVA, BOUNCY_CASTLE),
-  csharp: new Map([
+export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
+  jvm: table(BC_JAVA, BOUNCY_CASTLE),
+  dotnet: new Map([
     ...table(BC_NET, BOUNCY_CASTLE),
     ...table(NET, [
       ['rsacryptoserviceprovider rsacng rsaopenssl', 'RSA', 'unknown'],
@@ -82,8 +96,8 @@ export const CONSTRUCTORS: Record<LanguageId, Map<string, FixedApi>> = {
 };
 
 /** Static calls, keyed by 'Type.Member'. */
-export const STATIC_CALLS: Record<LanguageId, Map<string, FixedApi>> = {
-  java: new Map([
+export const STATIC_CALLS: Record<Platform, Map<string, FixedApi>> = {
+  jvm: new Map([
     ...table(BC_JAVA, [
       ['Ed25519.sign Ed25519.verify Ed25519.generatePublicKey', 'EdDSA', 'signature'],
       ['X25519.scalarMult X25519.calculateAgreement', 'XDH', 'key-exchange'],
@@ -93,7 +107,7 @@ export const STATIC_CALLS: Record<LanguageId, Map<string, FixedApi>> = {
       ['Algorithm.ECDSA256 Algorithm.ECDSA384 Algorithm.ECDSA512', 'ECDSA', 'signature'],
     ]),
   ]),
-  csharp: new Map([
+  dotnet: new Map([
     ...table(NET, [
       ['RSA.Create', 'RSA', 'unknown'],
       ['ECDsa.Create', 'ECDSA', 'signature'],
@@ -127,8 +141,8 @@ export interface ConstantRule {
   packages: string[];
 }
 
-export const JWT_CONSTANTS: Record<LanguageId, ConstantRule[]> = {
-  java: [
+export const JWT_CONSTANTS: Record<Platform, ConstantRule[]> = {
+  jvm: [
     { holder: 'SIG', packages: ['io.jsonwebtoken'] },
     { holder: 'KEY', packages: ['io.jsonwebtoken'] },
     { holder: 'SignatureAlgorithm', packages: ['io.jsonwebtoken', 'org.springframework.security.oauth2.jose'] },
@@ -137,7 +151,7 @@ export const JWT_CONSTANTS: Record<LanguageId, ConstantRule[]> = {
     { holder: 'AlgorithmIdentifiers', packages: ['org.jose4j'] },
     { holder: 'KeyManagementAlgorithmIdentifiers', packages: ['org.jose4j'] },
   ],
-  csharp: [
+  dotnet: [
     { holder: 'SecurityAlgorithms', packages: ['Microsoft.IdentityModel', 'System.IdentityModel'] },
     { holder: 'JwsAlgorithm', packages: ['Jose'] },
     { holder: 'JweAlgorithm', packages: ['Jose'] },
