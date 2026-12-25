@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { MAX_FILE_BYTES } from '../src/files.ts';
+import { findFiles, MAX_FILE_BYTES } from '../src/files.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
+import { readFiles } from '../src/read.ts';
 import { readRecipe, recipeNames, recipesFor } from '../src/recipes.ts';
 import { scan } from '../src/scan.ts';
 
@@ -116,6 +117,12 @@ test('skips build output but not packages with the same name', async () => {
   const paths = ['out/A.java', 'app/build/A.java', 'app/src/main/java/shop/adapter/out/A.java', 'app/src/shop/build/A.java', 'src/App/obj/A.java', 'app/src/main/java/shop/bin/A.java'];
   const result = await scan(project(Object.fromEntries(paths.map((path) => [path, code]))));
   assert.deepEqual(result.detections.map((d) => d.file).sort(), ['app/src/main/java/shop/adapter/out/A.java', 'app/src/main/java/shop/bin/A.java', 'app/src/shop/build/A.java']);
+});
+
+test('several threads give the same result as one', async () => {
+  const { files } = await findFiles(fixtures);
+  const copies = Array.from({ length: 6 }, () => files).flat();
+  assert.deepEqual(await readFiles(fixtures, copies, 3), await readFiles(fixtures, copies, 1));
 });
 
 test('does not follow symbolic links or read huge files', async () => {

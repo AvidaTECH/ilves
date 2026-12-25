@@ -1,7 +1,7 @@
 import { detect, type Detection, type OtherUse, type Unresolved } from './engine.ts';
-import { findFiles, isTestPath, readSource, type SkippedFile } from './files.ts';
+import { findFiles, isTestPath, type SkippedFile } from './files.ts';
 import type { SourceFile } from './model.ts';
-import { createReader } from './parser.ts';
+import { readFiles } from './read.ts';
 
 export interface ScanResult {
   filesScanned: number;
@@ -15,13 +15,11 @@ export interface ScanResult {
 
 export async function scan(root: string, allCrypto = false): Promise<ScanResult> {
   const { files, skipped } = await findFiles(root);
-  const read = await createReader(files.map((file) => file.language));
   const sources: SourceFile[] = [];
-  for (const { path, language } of files) {
-    const text = await readSource(root, path);
-    const parsed = text === null ? [] : read(text, path, language);
-    if (parsed.length > 0) sources.push(...parsed);
-    else skipped.push({ path, reason: 'unreadable' });
+  for (const [index, parsed] of (await readFiles(root, files)).entries()) {
+    const file = files[index];
+    if (parsed) sources.push(...parsed);
+    else if (file) skipped.push({ path: file.path, reason: 'unreadable' });
   }
   const { detections, unresolved, other } = detect(sources, allCrypto);
   const outsideTests = (items: Unresolved[]): Unresolved[] => items.filter((item) => !isTestPath(item.file));

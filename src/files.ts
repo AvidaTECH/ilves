@@ -59,14 +59,17 @@ export async function findFiles(root: string): Promise<{ files: FoundFile[]; ski
   return { files: files.sort(byPath), skipped: skipped.sort(byPath) };
 }
 
-/** Reads at most MAX_FILE_BYTES, even if the file grew after it was listed. */
-export async function readSource(root: string, path: string): Promise<string | null> {
+/** Reads at most MAX_FILE_BYTES, even if the file grew after it was listed. The buffer is reused by the caller, so files must be read one at a time. */
+export async function readSource(root: string, path: string, buffer: Buffer): Promise<string | null> {
   try {
     const handle = await open(join(root, path), 'r');
     try {
-      const buffer = Buffer.alloc(MAX_FILE_BYTES);
-      const { bytesRead } = await handle.read(buffer, 0, MAX_FILE_BYTES, 0);
-      return buffer.toString('utf8', 0, bytesRead);
+      // One read can return less than the whole file.
+      let length = 0;
+      for (let count = -1; count !== 0 && length < buffer.length; length += count) {
+        count = (await handle.read(buffer, length, buffer.length - length, length)).bytesRead;
+      }
+      return buffer.toString('utf8', 0, length);
     } finally {
       await handle.close();
     }

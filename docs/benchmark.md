@@ -67,6 +67,17 @@ Time for one run:
 
 CBOMkit took 26 s on wiremock. On the other three it was stopped after at least 9 minutes without a result. It ran offline in a sandbox, and the bitwarden and NuGet.Client runs shared the machine, so other setups may give a different result.
 
+These are the times of that first version. Ilves now reads files on up to four threads:
+
+| | milo | wiremock | bitwarden | NuGet.Client |
+|---|---|---|---|---|
+| Time before | 4.8 s | 0.6 s | 16.2 s | 6.9 s |
+| Time now | 1.5 s | 0.3 s | 5.3 s | 2.1 s |
+| Memory before | 0.6 GB | 0.2 GB | 1.4 GB | 0.7 GB |
+| Memory now | 1.2 GB | 0.3 GB | 2.0 GB | 1.3 GB |
+
+Middle of 3 runs on an Apple M5. The reports are identical. The other tools were not measured again.
+
 ### Read this before quoting the numbers
 
 - **One repo dominates.** milo has 67 of the 86 calls. In the other three, Ilves found 9 of 19.
