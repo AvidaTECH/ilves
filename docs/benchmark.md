@@ -1,8 +1,38 @@
 # Benchmark on unseen code
 
+- [Independent Java test](#independent-java-test), written by someone else, with 13 other scanners
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
 - [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
+
+## Independent Java test
+
+[groundtruth-pqc](https://github.com/staraysiv/groundtruth-pqc) is a public benchmark with its own answer list and scoring code. We had no part in it. Run on 26 December 2026 with Ilves 0.1.0 from npm, on the 79 Java cases at commit `ad9c756`. The other scores are the results stored in that repo; we did not run those tools again. This is the first run, before any change to Ilves.
+
+The benchmark counts all crypto. Ilves reports only what a quantum computer can break with Shor's algorithm, so the table shows both views:
+
+| Scanner | Quantum-vulnerable crypto, found | False alarms | All crypto, found | F1 for all crypto |
+|---|---|---|---|---|
+| **Ilves 0.1.0** | **17/20** | 0 | 17/79 | 35% |
+| Torvon | 12/20 | 0 | 37/79 | 64% |
+| CBOMkit | 11/20 | 0 | 40/79 | 67% |
+| Open Quantum Secure | 9/20 | 0 | 23/79 | 45% |
+| cryptosweep | 7/20 | 0 | 10/79 | 22% |
+| CodeQL | 5/20 | 0 | 26/79 | 49% |
+| CryptoScan | 5/20 | 1 | 31/79 | 52% |
+| pqc-cbom-scan | 5/20 | 1 | 19/79 | 36% |
+| Regex baseline | 5/20 | 3 | 16/79 | 32% |
+| cipherscope | 4/20 | 1 | 18/79 | 37% |
+| PQBlocks | 4/20 | 1 | 27/79 | 46% |
+| qcbom-scanner | 3/20 | 0 | 5/79 | 12% |
+| PQSwitch | 1/20 | 0 | 2/79 | 5% |
+| Semgrep | 1/20 | 0 | 5/79 | 12% |
+
+- **Ilves is first for quantum-vulnerable crypto and ninth for all crypto.** If you need a list of every algorithm, including MD5, AES and password hashing, use a tool that covers those.
+- **The first view is our own cut.** We kept the RSA, EC, DH, DSA, EdDSA and X25519 entries and used the benchmark's scoring code unchanged for every tool. It is not a ranking published by its author.
+- **It is small.** 20 entries in short Java programs, not real projects. C# and Kotlin are not covered.
+
+Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
 
 ## Java and C#
 
