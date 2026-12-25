@@ -15,6 +15,7 @@ The grade is a quick summary of what Ilves found in source code. **It is not a s
 - There is no grade when no supported source files were found.
 - Large projects have more places to find something, so do not compare projects by grade alone.
 - Ilves reads source code only. It does not see dependencies, configuration or TLS settings. An A does not mean a system is quantum-safe.
+- Crypto listed with `--all-crypto`, such as AES and MD5, does not change the grade.
 - Calls whose algorithm is chosen at run time are listed separately and do not change the grade.
 
 ## Severity

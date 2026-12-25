@@ -1,4 +1,5 @@
 import { classifyName, type Family, type NameKind, type Purpose } from './algorithms.ts';
+import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
 import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
@@ -25,6 +26,20 @@ export interface Detection extends Location {
 /** A crypto call whose algorithm is only known at run time. */
 export interface Unresolved extends Location {
   api: string;
+}
+
+/** Crypto that is not quantum-vulnerable, listed only on request. */
+export interface OtherUse extends Location, OtherAlgorithm {
+  algorithm: string;
+  api: string;
+  source: Location | null;
+}
+
+export interface Detected {
+  detections: Detection[];
+  unresolved: Unresolved[];
+  /** Null unless all crypto was asked for. */
+  other: { uses: OtherUse[]; unresolved: Unresolved[] } | null;
 }
 
 interface Resolved {
@@ -56,8 +71,8 @@ const MAX_COMBINATIONS = 32;
 /** Names Kotlin gives to the single instance behind 'object' and 'companion object'. */
 const SINGLETON = new Set(['INSTANCE', 'Companion']);
 
-export function detect(files: SourceFile[]): { detections: Detection[]; unresolved: Unresolved[] } {
-  const project = new Project(files);
+export function detect(files: SourceFile[], allCrypto = false): Detected {
+  const project = new Project(files, allCrypto);
   return project.run();
 }
 
@@ -71,11 +86,15 @@ class Project {
   private readonly globalImports: string[];
   private readonly detections = new Map<string, Detection>();
   private readonly unresolved = new Map<string, Unresolved>();
+  private readonly allCrypto: boolean;
+  private readonly otherUses = new Map<string, OtherUse>();
+  private readonly otherUnresolved = new Map<string, Unresolved>();
   private readonly wrappers = new Map<string, Wrapper>();
   private readonly queue: Wrapper[] = [];
 
-  constructor(files: SourceFile[]) {
+  constructor(files: SourceFile[], allCrypto: boolean) {
     this.files = files;
+    this.allCrypto = allCrypto;
     this.globalImports = files.flatMap((file) => file.imports.filter((name) => name.startsWith('global ')).map((name) => name.slice(7)));
     for (const file of files) {
       if (hasTopLevel(file)) push(this.topLevelFiles, file.namespace, file);
@@ -90,7 +109,7 @@ class Project {
     }
   }
 
-  run(): { detections: Detection[]; unresolved: Unresolved[] } {
+  run(): Detected {
     for (const file of this.files) {
       for (const method of file.methods) this.addFactoryMethod(file, method);
       for (const call of file.calls) this.checkCall(file, call);
@@ -98,12 +117,16 @@ class Project {
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
-    return { detections: [...this.detections.values()].sort(byPlace), unresolved: [...this.unresolved.values()].sort(byPlace) };
+    return {
+      detections: [...this.detections.values()].sort(byPlace),
+      unresolved: [...this.unresolved.values()].sort(byPlace),
+      other: this.allCrypto ? { uses: [...this.otherUses.values()].sort(byPlace), unresolved: [...this.otherUnresolved.values()].sort(byPlace) } : null,
+    };
   }
 
   /** Helpers such as 'KeyFactory getKeyFactory(String algorithm)' hide the real call behind an interface. */
   private addFactoryMethod(file: SourceFile, method: Method): void {
-    const kind = RETURNED_KIND[file.platform][method.returns];
+    const kind = RETURNED_KIND[file.platform][method.returns] ?? (this.allCrypto && this.isFrom(file, [], OTHER_PACKAGES[file.platform]) ? OTHER_RETURNED_KIND[file.platform][method.returns] : undefined);
     const param = method.params.findIndex((p) => /^string$/i.test(p.type));
     if (!kind || param < 0) return;
     this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, kind, api: method.cls + '.' + method.name, extension: method.extension, guessed: true });
@@ -126,6 +149,7 @@ class Project {
     const member = call.kind === 'new' ? 'new' : (call.path.at(-1) ?? '');
     const api = call.kind === 'new' ? 'new ' + type : type + '.' + member;
 
+    if (this.allCrypto && this.checkOtherCall(file, call, type, member, api)) return;
     const namedApi = NAMED_APIS[file.platform].find((rule) => rule.type === type && rule.member === member);
     if (namedApi && this.isFrom(file, call.path, namedApi.packages)) {
       const arg = call.args[namedApi.arg];
@@ -152,9 +176,39 @@ class Project {
     }
   }
 
+  /** Calls that mean crypto Shor's algorithm does not break. Returns true when the call is one of them. */
+  private checkOtherCall(file: SourceFile, call: Call, type: string, member: string, api: string): boolean {
+    const named = OTHER_NAMED_APIS[file.platform].find((rule) => rule.type === type && rule.member === member);
+    if (named && this.isFrom(file, call.path, named.packages)) {
+      const arg = call.args.at(named.arg);
+      if (arg) this.checkName(file, call, arg, named.kind, api, 'high');
+      return true;
+    }
+    // Newer Bouncy Castle versions use AESEngine.newInstance() instead of a constructor.
+    const constructed = call.kind === 'new' || /^newInstance$/i.test(member) ? OTHER_CONSTRUCTORS[file.platform].get(type.toLowerCase()) : undefined;
+    const called = call.kind === 'call' ? OTHER_STATIC[file.platform].get(type) : undefined;
+    const fixed = constructed ?? (called && (called.members.length === 0 || called.members.includes(member)) ? called : undefined);
+    if (fixed && this.isFrom(file, call.path, fixed.packages)) {
+      this.listOther(file, call.line, classifyOther(fixed.means), type, api, null);
+      return true;
+    }
+    const byMember = call.kind === 'call' && NAMED_BY_MEMBER[file.platform].find((rule) => rule.type === type);
+    if (byMember && this.isFrom(file, call.path, byMember.packages)) this.listOther(file, call.line, classifyOther(member.replace(/^HMAC(?=\d)/, 'HmacSHA')), member, api, null);
+    return false;
+  }
+
+  private listOther(file: SourceFile, line: number, found: OtherAlgorithm[], algorithm: string, api: string, source: Location | null): void {
+    for (const other of found) {
+      const key = [file.path, line, other.family].join('|');
+      if (!this.otherUses.has(key)) this.otherUses.set(key, { file: file.path, line, ...other, algorithm, api, source });
+    }
+  }
+
   private checkConstants(file: SourceFile): void {
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
+      const other = this.allCrypto ? OTHER_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2)) : undefined;
+      if (other && this.isFrom(file, ref.path, other.packages)) this.listOther(file, ref.line, classifyOtherConstant(ref.path.at(-1) ?? ''), ref.path.at(-1) ?? '', ref.path.slice(-2).join('.'), null);
       const rule = JWT_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2));
       if (!rule || !this.isFrom(file, ref.path, rule.packages)) continue;
       const name = ref.path.at(-1) ?? '';
@@ -194,13 +248,14 @@ class Project {
       if (owner) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
     }
     for (const { text, at } of [...resolved.values, ...merge(fallbacks).values]) {
+      const source = at.file !== file.path || at.line !== call.line ? at : null;
+      if (this.allCrypto) this.listOther(file, call.line, classifyOther(text), text, api, source);
       const algorithm = classifyName(text, kind);
-      if (!algorithm) continue;
-      const elsewhere = at.file !== file.path || at.line !== call.line;
-      this.report(file, call.line, algorithm, text, api, confidence, elsewhere ? at : null);
+      if (algorithm) this.report(file, call.line, algorithm, text, api, confidence, source);
     }
     if (resolved.values.length === 0 && resolved.params.length === 0 && !guessed) {
-      this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+      const list = OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
+      list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
     }
   }
 

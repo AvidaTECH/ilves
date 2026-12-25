@@ -1,4 +1,5 @@
 import type { Unresolved } from './engine.ts';
+import type { ScanResult } from './scan.ts';
 import type { SkippedFile } from './files.ts';
 import { SEVERITIES, type Finding, type Severity } from './findings.ts';
 import { GRADE_NOTE, type Grade } from './grade.ts';
@@ -11,6 +12,7 @@ export interface Report {
   skipped: SkippedFile[];
   findings: Finding[];
   unresolved: Unresolved[];
+  otherCrypto?: ScanResult['otherCrypto'];
 }
 
 const SHOWN_PER_SEVERITY = 10;
@@ -42,6 +44,7 @@ export function toText(report: Report, showAll: boolean): string {
       lines.push('  Code examples: ' + [...new Set(same.flatMap((finding) => finding.recipes))].map((name) => 'ilves recipe ' + name).join(', '));
     }
   }
+  if (report.otherCrypto) lines.push('', ...otherCryptoText(report.otherCrypto, showAll));
   lines.push('');
   if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more place') + ', not counted.');
   if (report.unresolved.length > 0) lines.push('Not checked: ' + plural(report.unresolved.length, 'crypto call') + ' with an algorithm chosen at run time. See the JSON report.');
@@ -49,6 +52,19 @@ export function toText(report: Report, showAll: boolean): string {
   if (report.skipped.length > 0) lines.push('Skipped: ' + plural(report.skipped.length, 'path') + ' too large or unreadable.');
   lines.push(GRADE_NOTE);
   return lines.join('\n') + '\n';
+}
+
+function otherCryptoText({ uses, unresolved }: NonNullable<Report['otherCrypto']>, showAll: boolean): string[] {
+  const main = uses.filter((use) => !use.inTests);
+  const lines = ['OTHER CRYPTO (' + main.length + '), not broken by this quantum attack and not part of the grade'];
+  for (const family of [...new Set(main.map((use) => use.family))].sort()) {
+    const group = main.filter((use) => use.family === family);
+    lines.push('  ' + family.padEnd(10) + ' ' + plural(group.length, 'place') + (group[0]?.weak ? '  weak today' : ''));
+    if (showAll) lines.push(...group.map((use) => '    ' + clean(use.file) + ':' + use.line + '  ' + clean(use.algorithm)));
+  }
+  if (!showAll && main.length > 0) lines.push('  Use --all to see each place.');
+  if (unresolved.length > 0) lines.push('  Not checked: ' + plural(unresolved.length, 'more call') + ' with an algorithm chosen at run time.');
+  return lines;
 }
 
 export function toJson(report: Report): string {

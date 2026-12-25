@@ -21,6 +21,7 @@ Options:
   --cbom <file>          Write a CycloneDX 1.6 list of the algorithms found
   --fail-on <severity>   Exit with code 1 at this severity or higher: high, medium, low
   --all                  Show every finding in the terminal
+  --all-crypto           Also list crypto that is not quantum-vulnerable, such as AES and MD5
   --version              Show the version
   --help                 Show this help
 
@@ -40,6 +41,7 @@ async function main(): Promise<number> {
       cbom: { type: 'string' },
       'fail-on': { type: 'string' },
       all: { type: 'boolean', default: false },
+      'all-crypto': { type: 'boolean', default: false },
       version: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
@@ -61,7 +63,7 @@ async function main(): Promise<number> {
   const failOn = values['fail-on'];
   if (failOn !== undefined && !SEVERITIES.includes(failOn as Severity)) throw new Error('--fail-on must be high, medium or low.');
 
-  const report = await scanTarget(target);
+  const report = await scanTarget(target, values['all-crypto']);
   if (values.json) await writeFile(values.json, toJson(report));
   if (values.sarif) await writeFile(values.sarif, toSarif(report));
   if (values.cbom) await writeFile(values.cbom, toCbom(report));
@@ -72,21 +74,21 @@ async function main(): Promise<number> {
   return report.findings.some((finding) => !finding.inTests && SEVERITIES.indexOf(finding.severity) <= limit) ? 1 : 0;
 }
 
-async function scanTarget(target: string): Promise<Report> {
+async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
   if (isRepositoryUrl(target)) {
     const { folder, remove } = await clone(target);
     try {
-      return await scanFolder(folder);
+      return await scanFolder(folder, allCrypto);
     } finally {
       await remove();
     }
   }
   if (!(await stat(target).catch(() => null))?.isDirectory()) throw new Error('Not a folder: ' + target);
-  return scanFolder(target);
+  return scanFolder(target, allCrypto);
 }
 
-async function scanFolder(folder: string): Promise<Report> {
-  const { detections, ...rest } = await scan(folder);
+async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
+  const { detections, ...rest } = await scan(folder, allCrypto);
   const findings = detections.map(toFinding);
   return { version, grade: gradeOf(findings, rest.filesScanned), ...rest, findings };
 }

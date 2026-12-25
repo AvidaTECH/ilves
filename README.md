@@ -63,6 +63,7 @@ Instead of `.` you can use another folder or an `https` repository URL. The scan
 | `--cbom <file>` | CycloneDX 1.6 list of the algorithms found |
 | `--json <file>` | Full report |
 | `--all` | Show every finding in the terminal |
+| `--all-crypto` | Also list crypto that is not quantum-vulnerable, in the terminal, JSON and CycloneDX reports |
 
 Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan. See [Ilves in CI/CD](docs/ci.md).
 
@@ -75,7 +76,7 @@ RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal.
 | Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security |
 | C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt |
 
-Test code is counted separately. MD5, SHA-1 and AES are not reported, because this kind of quantum attack does not break them.
+Test code is counted separately. AES, SHA-2, MD5 and others are not findings, because this kind of quantum attack does not break them. To list them too, for a full crypto inventory, use `--all-crypto`. It marks the ones that are weak today, such as MD5 and DES. It never changes the grade, `--fail-on` or the SARIF report.
 
 ## Fix examples
 
