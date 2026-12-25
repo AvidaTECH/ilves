@@ -1,0 +1,26 @@
+# Security
+
+## Report a problem
+
+Report security problems privately. Do not open a public issue.
+
+1. Open the **Security** tab of this repository on GitHub.
+2. Choose **Report a vulnerability**.
+3. Describe the problem, the Ilves version and the steps to repeat it.
+
+Do not include real keys, passwords or private code. A small made-up example is best.
+
+A missed finding or a false alarm is not a security problem. Open a normal issue for it.
+
+## Supported versions
+
+Only the newest release gets security fixes.
+
+## What Ilves does with your code
+
+- Scanned code is never built or run. Ilves reads it as text.
+- Symbolic links inside the scanned folder are not followed.
+- Source files over 2 MB are not read. They are listed as skipped.
+- The scan uses the network only to clone an `https` URL that you pass in. The clone runs `git` with hooks, submodules and symbolic links turned off, and the copy is deleted after the scan.
+
+If one of these is not true, please report it as a security problem.

@@ -10,6 +10,7 @@
     <a href="#fix-examples">Fix examples</a> ·
     <a href="docs/ci.md">CI/CD</a> ·
     <a href="docs/benchmark.md">Benchmark</a> ·
+    <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a> ·
     <a href="#limits">Limits</a>
   </p>
 </div>

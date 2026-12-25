@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LanguageId } from './model.ts';
@@ -33,7 +34,7 @@ export async function findFiles(root: string): Promise<{ files: FoundFile[]; ski
   const skipped: SkippedFile[] = [];
   const pending = [''];
   for (let folder = pending.pop(); folder !== undefined; folder = pending.pop()) {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = await readdir(join(root, folder), { withFileTypes: true });
     } catch {
