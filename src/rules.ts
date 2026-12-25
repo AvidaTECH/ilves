@@ -1,0 +1,147 @@
+import type { Family, NameKind, Purpose } from './algorithms.ts';
+import type { LanguageId } from './model.ts';
+
+/** An API that receives the algorithm as text, such as Signature.getInstance("SHA256withRSA"). */
+export interface NamedApi {
+  type: string;
+  member: string;
+  packages: string[];
+  arg: number;
+  kind: NameKind;
+}
+
+/** A type, member or constant that always means one algorithm. */
+export interface FixedApi {
+  packages: string[];
+  family: Family;
+  purpose: Purpose;
+}
+
+const JCA = ['java.security', 'javax.crypto'];
+const BC_JAVA = ['org.bouncycastle'];
+const BC_NET = ['Org.BouncyCastle'];
+const NET = ['System.Security.Cryptography'];
+
+export const NAMED_APIS: Record<LanguageId, NamedApi[]> = {
+  java: [
+    { type: 'KeyPairGenerator', member: 'getInstance', packages: JCA, arg: 0, kind: 'key' },
+    { type: 'KeyFactory', member: 'getInstance', packages: JCA, arg: 0, kind: 'key' },
+    { type: 'Signature', member: 'getInstance', packages: JCA, arg: 0, kind: 'signature' },
+    { type: 'Cipher', member: 'getInstance', packages: JCA, arg: 0, kind: 'cipher' },
+    { type: 'KeyAgreement', member: 'getInstance', packages: JCA, arg: 0, kind: 'agreement' },
+    { type: 'JcaContentSignerBuilder', member: 'new', packages: BC_JAVA, arg: 0, kind: 'signature' },
+  ],
+  csharp: [
+    { type: 'AsymmetricAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'key' },
+    { type: 'SignerUtilities', member: 'GetSigner', packages: BC_NET, arg: 0, kind: 'signature' },
+    { type: 'SignerUtilities', member: 'InitSigner', packages: BC_NET, arg: 0, kind: 'signature' },
+    { type: 'GeneratorUtilities', member: 'GetKeyPairGenerator', packages: BC_NET, arg: 0, kind: 'key' },
+    { type: 'CipherUtilities', member: 'GetCipher', packages: BC_NET, arg: 0, kind: 'cipher' },
+    { type: 'AgreementUtilities', member: 'GetBasicAgreement', packages: BC_NET, arg: 0, kind: 'agreement' },
+    { type: 'Asn1SignatureFactory', member: 'new', packages: BC_NET, arg: 0, kind: 'signature' },
+  ],
+};
+
+/** Types that hand out crypto objects. A helper that returns one of these and takes a name is treated as a wrapper. */
+export const RETURNED_KIND: Record<LanguageId, Record<string, NameKind>> = {
+  java: { KeyPairGenerator: 'key', KeyFactory: 'key', Signature: 'signature', Cipher: 'cipher', KeyAgreement: 'agreement' },
+  csharp: { ISigner: 'signature', IBasicAgreement: 'agreement', IAsymmetricCipherKeyPairGenerator: 'key' },
+};
+
+const table = (packages: string[], entries: [string, Family, Purpose][]): Map<string, FixedApi> =>
+  new Map(entries.flatMap(([names, family, purpose]) => names.split(' ').map((name): [string, FixedApi] => [name, { packages, family, purpose }])));
+
+// Class names are the same in Bouncy Castle for Java and .NET except for upper and lower case.
+const BOUNCY_CASTLE: [string, Family, Purpose][] = [
+  ['rsaengine rsablindedengine rsacoreengine', 'RSA', 'unknown'],
+  ['rsakeypairgenerator', 'RSA', 'unknown'],
+  ['rsadigestsigner', 'RSA', 'signature'],
+  ['eckeypairgenerator', 'EC', 'unknown'],
+  ['ecdsasigner', 'ECDSA', 'signature'],
+  ['ecdhbasicagreement ecdhcbasicagreement ecdhcunifiedagreement ecmqvbasicagreement', 'ECDH', 'key-exchange'],
+  ['dhbasicagreement dhagreement dhkeypairgenerator dhbasickeypairgenerator', 'DH', 'key-exchange'],
+  ['dsasigner dsakeypairgenerator', 'DSA', 'signature'],
+  ['ed25519signer ed25519ctxsigner ed25519phsigner ed448signer ed448phsigner ed25519keypairgenerator ed448keypairgenerator', 'EdDSA', 'signature'],
+  ['x25519agreement x448agreement x25519keypairgenerator x448keypairgenerator', 'XDH', 'key-exchange'],
+  ['elgamalengine elgamalkeypairgenerator', 'ElGamal', 'encryption'],
+];
+
+/** Constructors, keyed by lower-case type name. */
+export const CONSTRUCTORS: Record<LanguageId, Map<string, FixedApi>> = {
+  java: table(BC_JAVA, BOUNCY_CASTLE),
+  csharp: new Map([
+    ...table(BC_NET, BOUNCY_CASTLE),
+    ...table(NET, [
+      ['rsacryptoserviceprovider rsacng rsaopenssl', 'RSA', 'unknown'],
+      ['rsapkcs1keyexchangeformatter rsaoaepkeyexchangeformatter', 'RSA', 'encryption'],
+      ['ecdsacng ecdsaopenssl', 'ECDSA', 'signature'],
+      ['ecdiffiehellmancng ecdiffiehellmanopenssl', 'ECDH', 'key-exchange'],
+      ['dsacryptoserviceprovider dsacng dsaopenssl', 'DSA', 'signature'],
+    ]),
+  ]),
+};
+
+/** Static calls, keyed by 'Type.Member'. */
+export const STATIC_CALLS: Record<LanguageId, Map<string, FixedApi>> = {
+  java: new Map([
+    ...table(BC_JAVA, [
+      ['Ed25519.sign Ed25519.verify Ed25519.generatePublicKey', 'EdDSA', 'signature'],
+      ['X25519.scalarMult X25519.calculateAgreement', 'XDH', 'key-exchange'],
+    ]),
+    ...table(['com.auth0.jwt'], [
+      ['Algorithm.RSA256 Algorithm.RSA384 Algorithm.RSA512', 'RSA', 'signature'],
+      ['Algorithm.ECDSA256 Algorithm.ECDSA384 Algorithm.ECDSA512', 'ECDSA', 'signature'],
+    ]),
+  ]),
+  csharp: new Map([
+    ...table(NET, [
+      ['RSA.Create', 'RSA', 'unknown'],
+      ['ECDsa.Create', 'ECDSA', 'signature'],
+      ['ECDiffieHellman.Create', 'ECDH', 'key-exchange'],
+      ['DSA.Create', 'DSA', 'signature'],
+    ]),
+    ...table(BC_NET, [
+      ['Ed25519.Sign Ed25519.Verify Ed25519.GeneratePublicKey', 'EdDSA', 'signature'],
+      ['X25519.ScalarMult X25519.CalculateAgreement', 'XDH', 'key-exchange'],
+    ]),
+  ]),
+};
+
+/** .NET calls whose padding argument shows what an RSA key is used for. */
+export const PADDING_ARGUMENTS: Record<string, FixedApi> = {
+  RSAEncryptionPadding: { packages: NET, family: 'RSA', purpose: 'encryption' },
+  RSASignaturePadding: { packages: NET, family: 'RSA', purpose: 'signature' },
+};
+
+export interface ConstantRule {
+  /** The type that holds the constants, or its last nested type. */
+  holder: string;
+  packages: string[];
+}
+
+export const JWT_CONSTANTS: Record<LanguageId, ConstantRule[]> = {
+  java: [
+    { holder: 'SIG', packages: ['io.jsonwebtoken'] },
+    { holder: 'KEY', packages: ['io.jsonwebtoken'] },
+    { holder: 'SignatureAlgorithm', packages: ['io.jsonwebtoken', 'org.springframework.security.oauth2.jose'] },
+    { holder: 'JWSAlgorithm', packages: ['com.nimbusds.jose'] },
+    { holder: 'JWEAlgorithm', packages: ['com.nimbusds.jose'] },
+    { holder: 'AlgorithmIdentifiers', packages: ['org.jose4j'] },
+    { holder: 'KeyManagementAlgorithmIdentifiers', packages: ['org.jose4j'] },
+  ],
+  csharp: [
+    { holder: 'SecurityAlgorithms', packages: ['Microsoft.IdentityModel', 'System.IdentityModel'] },
+    { holder: 'JwsAlgorithm', packages: ['Jose'] },
+    { holder: 'JweAlgorithm', packages: ['Jose'] },
+  ],
+};
+
+/** Reads names such as RS256, RsaSha256, RSA_USING_SHA256, RSA_OAEP_256 and ECDH_ES. */
+export function classifyJwtConstant(name: string): { family: Family; purpose: Purpose } | null {
+  if (/^(ECDH|EcdhEs)/i.test(name)) return { family: 'ECDH', purpose: 'key-exchange' };
+  if (/^RSA_?(OAEP|1_5|PKCS1)/i.test(name)) return { family: 'RSA', purpose: 'encryption' };
+  if (/^(RS|PS)(256|384|512)$/.test(name) || /^RSA_?(SHA|SSA|USING|PSS)/i.test(name)) return { family: 'RSA', purpose: 'signature' };
+  if (/^ES(256K?|384|512)$/.test(name) || /^ECDSA/i.test(name)) return { family: 'ECDSA', purpose: 'signature' };
+  if (/^(EdDSA|Ed25519|Ed448)$/i.test(name)) return { family: 'EdDSA', purpose: 'signature' };
+  return null;
+}

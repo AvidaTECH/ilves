@@ -1,0 +1,8 @@
+Ilves
+Copyright 2026 Avida TECH OÜ
+
+Released builds include these parsers, both under the MIT licence.
+Their licence texts are in dist/grammars.
+
+- tree-sitter-java
+- tree-sitter-c-sharp

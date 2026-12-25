@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { MAX_FILE_BYTES } from '../src/files.ts';
+import { toFinding } from '../src/findings.ts';
+import { gradeOf } from '../src/grade.ts';
+import { scan } from '../src/scan.ts';
+
+const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
+const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+const temporary: string[] = [];
+after(() => temporary.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
+
+function project(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'ilves-test-'));
+  temporary.push(root);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+
+const found = async (files: Record<string, string>): Promise<string[]> =>
+  (await scan(project(files))).detections.map((d) => d.file + ':' + d.line + ' ' + d.family + ' ' + d.purpose);
+
+// Every vulnerable fixture line carries an 'expect' comment. Any other finding is a false alarm.
+for (const language of ['java', 'csharp']) {
+  for (const name of readdirSync(join(fixtures, language))) {
+    test('fixture ' + name, async () => {
+      const text = readFileSync(join(fixtures, language, name), 'utf8');
+      const expected = text.split('\n').flatMap((line, i) => [...line.matchAll(/\/\/ expect: (\S+ \S+)/g)].map((m) => name + ':' + (i + 1) + ' ' + m[1]));
+      assert.deepEqual((await found({ [name]: text })).sort(), expected.sort());
+    });
+  }
+}
+
+test('follows a constant and a helper method into other files', async () => {
+  const result = await scan(
+    project({
+      'Names.java': 'package a; class Names { static final String SIG = "SHA256with" + "RSA"; }',
+      'Helper.java': 'package a; import java.security.*; class Helper { static Signature open(String name) throws Exception { return Signature.getInstance(name); } }',
+      'Use.java': 'package a;\nclass Use { void run() throws Exception { Helper.open(Names.SIG); } }',
+    }),
+  );
+  assert.equal(result.detections.length, 1);
+  assert.equal(result.detections[0]?.file, 'Use.java');
+  assert.deepEqual(result.detections[0]?.source, { file: 'Names.java', line: 1 });
+});
+
+test('follows a name passed through a constructor', async () => {
+  const base = 'import java.security.*; class Base { private final String name; Base(String name) { this.name = name; } void go() throws Exception { Signature.getInstance(name); } }';
+  assert.deepEqual(await found({ 'Base.java': base, 'Child.java': 'class Child extends Base {\n  Child() { super("SHA256withECDSA"); }\n}' }), ['Child.java:2 ECDSA signature']);
+});
+
+test('ignores classes that only share a name with a crypto class', async () => {
+  assert.deepEqual(await found({ 'A.java': 'class A { void m() { new RSAEngine(); Signature.getInstance("SHA256withRSA"); } }', 'B.cs': 'class B { void M() { var r = RSA.Create(); } }' }), []);
+});
+
+test('lists calls with an unknown algorithm instead of guessing', async () => {
+  const result = await scan(project({ 'A.java': 'import javax.crypto.*; class A { void m() throws Exception { Cipher.getInstance(System.getenv("ALG")); } }' }));
+  assert.equal(result.detections.length, 0);
+  assert.equal(result.unresolved.length, 1);
+});
+
+test('marks test code and leaves it out of the grade', async () => {
+  const result = await scan(project({ 'src/test/java/ATest.java': 'import javax.crypto.*; class ATest { void m() throws Exception { Cipher.getInstance("RSA"); } }' }));
+  const findings = result.detections.map(toFinding);
+  assert.equal(findings[0]?.inTests, true);
+  assert.equal(gradeOf(findings, result.filesScanned), 'A');
+  assert.equal(gradeOf([], 0), null);
+});
+
+test('does not follow symbolic links or read huge files', async () => {
+  const outside = project({ 'Secret.java': 'import javax.crypto.*; class Secret { void m() throws Exception { Cipher.getInstance("RSA"); } }' });
+  const root = project({ 'Huge.java': ' '.repeat(MAX_FILE_BYTES + 1) });
+  symlinkSync(outside, join(root, 'folder'));
+  symlinkSync(join(outside, 'Secret.java'), join(root, 'Link.java'));
+  const result = await scan(root);
+  assert.equal(result.filesScanned, 0);
+  assert.deepEqual(result.skipped, [{ path: 'Huge.java', reason: 'too large' }]);
+});
+
+test('command line: exit codes and reports', () => {
+  const root = project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+  const sarif = join(root, 'out.sarif');
+  const json = join(root, 'out.json');
+  assert.equal(run('scan', root, '--sarif', sarif, '--json', json).status, 0);
+  assert.equal(run('scan', root, '--fail-on', 'high').status, 0);
+  assert.equal(run('scan', root, '--fail-on', 'medium').status, 1);
+  assert.equal(run('scan', root, '--fail-on', 'wrong').status, 2);
+  assert.equal(run('scan', join(root, 'missing')).status, 2);
+  assert.equal(run('scan', root, '--unknown').status, 2);
+  assert.equal(JSON.parse(readFileSync(sarif, 'utf8')).runs[0].results[0].ruleId, 'ILVES-RSA-SIGNATURE');
+  assert.equal(JSON.parse(readFileSync(json, 'utf8')).grade, 'C');
+});

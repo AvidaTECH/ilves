@@ -1,0 +1,70 @@
+import { lstat, open, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { LanguageId } from './model.ts';
+
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.cs': 'csharp' };
+const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules', 'target', 'build', 'bin', 'obj', 'out', 'dist']);
+
+export interface FoundFile {
+  /** Path from the scan root, always with forward slashes. */
+  path: string;
+  language: LanguageId;
+}
+
+export interface SkippedFile {
+  path: string;
+  reason: 'too large' | 'unreadable';
+}
+
+/** Lists source files under root. Symbolic links are never followed, so a scan cannot leave the folder. */
+export async function findFiles(root: string): Promise<{ files: FoundFile[]; skipped: SkippedFile[] }> {
+  const files: FoundFile[] = [];
+  const skipped: SkippedFile[] = [];
+  const pending = [''];
+  for (let folder = pending.pop(); folder !== undefined; folder = pending.pop()) {
+    let entries;
+    try {
+      entries = await readdir(join(root, folder), { withFileTypes: true });
+    } catch {
+      skipped.push({ path: folder || '.', reason: 'unreadable' });
+      continue;
+    }
+    for (const entry of entries) {
+      const path = folder ? folder + '/' + entry.name : entry.name;
+      if (entry.isDirectory()) {
+        if (!SKIPPED_FOLDERS.has(entry.name)) pending.push(path);
+        continue;
+      }
+      const language = EXTENSIONS[entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase()];
+      if (!entry.isFile() || !language) continue;
+      const info = await lstat(join(root, path)).catch(() => null);
+      if (!info) skipped.push({ path, reason: 'unreadable' });
+      else if (info.size > MAX_FILE_BYTES) skipped.push({ path, reason: 'too large' });
+      else files.push({ path, language });
+    }
+  }
+  const byPath = (a: { path: string }, b: { path: string }): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return { files: files.sort(byPath), skipped: skipped.sort(byPath) };
+}
+
+/** Reads at most MAX_FILE_BYTES, even if the file grew after it was listed. */
+export async function readSource(root: string, path: string): Promise<string | null> {
+  try {
+    const handle = await open(join(root, path), 'r');
+    try {
+      const buffer = Buffer.alloc(MAX_FILE_BYTES);
+      const { bytesRead } = await handle.read(buffer, 0, MAX_FILE_BYTES, 0);
+      return buffer.toString('utf8', 0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+export function isTestPath(path: string): boolean {
+  return /(^|\/)(tests?|testing|[^/]*[._-]tests?|[^/]*Tests?|integration-?tests?|test-?fixtures|benchmarks?|[^/]*Benchmarks?)\//i.test(path) || /(Tests?|IT|TestCase)\.(java|cs)$/.test(path);
+}

@@ -1,0 +1,32 @@
+{
+  "name": "ilves",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Find quantum-vulnerable cryptography in Java and .NET code and see how to fix it",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "ilves": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-grammars.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "web-tree-sitter": "0.27.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tree-sitter-c-sharp": "0.25.1",
+    "tree-sitter-java": "0.23.5",
+    "typescript": "7.1.2"
+  }
+}
