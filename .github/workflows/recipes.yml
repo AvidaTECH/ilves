@@ -1,0 +1,23 @@
+name: Fix examples
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: bash recipes/check-java.sh
+  dotnet:
+    # .NET needs OpenSSL 3.5 or newer for ML-KEM and ML-DSA. The Alpine image is used to get a recent version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker run --rm -e REQUIRE_ALL=1 -v "$PWD/recipes/dotnet:/source:ro" mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'cp -r /source /tmp/recipes && cd /tmp/recipes && openssl version; dotnet run'
