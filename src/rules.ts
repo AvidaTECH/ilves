@@ -107,6 +107,14 @@ export const STATIC_CALLS: Record<LanguageId, Map<string, FixedApi>> = {
   ]),
 };
 
+/** .NET extension methods that read a key from a certificate, keyed by method name. */
+export const CERTIFICATE_KEYS = table(NET, [
+  ['GetRSAPrivateKey GetRSAPublicKey', 'RSA', 'unknown'],
+  ['GetECDsaPrivateKey GetECDsaPublicKey', 'ECDSA', 'signature'],
+  ['GetECDiffieHellmanPrivateKey GetECDiffieHellmanPublicKey', 'ECDH', 'key-exchange'],
+  ['GetDSAPrivateKey GetDSAPublicKey', 'DSA', 'signature'],
+]);
+
 /** .NET calls whose padding argument shows what an RSA key is used for. */
 export const PADDING_ARGUMENTS: Record<string, FixedApi> = {
   RSAEncryptionPadding: { packages: NET, family: 'RSA', purpose: 'encryption' },

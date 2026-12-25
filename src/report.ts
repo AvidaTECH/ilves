@@ -36,7 +36,11 @@ export function toText(report: Report, showAll: boolean): string {
       if (finding.source) lines.push('    algorithm set at ' + clean(finding.source.file) + ':' + finding.source.line);
     }
     if (!showAll && group.length > SHOWN_PER_SEVERITY) lines.push('  ... ' + (group.length - SHOWN_PER_SEVERITY) + ' more. Use --all to see them.');
-    for (const [title, fix] of new Map(group.map((finding) => [purposeText(finding), finding.fix]))) lines.push('  Fix for ' + title + ': ' + fix);
+    for (const title of new Set(group.map(purposeText))) {
+      const same = group.filter((finding) => purposeText(finding) === title);
+      lines.push('  Fix for ' + title + ': ' + (same[0]?.fix ?? ''));
+      lines.push('  Code examples: ' + [...new Set(same.flatMap((finding) => finding.recipes))].map((name) => 'ilves recipe ' + name).join(', '));
+    }
   }
   lines.push('');
   if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more place') + ', not counted.');

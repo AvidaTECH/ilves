@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { MAX_FILE_BYTES } from '../src/files.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
+import { readRecipe, recipeNames, recipesFor } from '../src/recipes.ts';
 import { scan } from '../src/scan.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
@@ -98,4 +99,17 @@ test('command line: exit codes and reports', () => {
   assert.equal(run('scan', root, '--unknown').status, 2);
   assert.equal(JSON.parse(readFileSync(sarif, 'utf8')).runs[0].results[0].ruleId, 'ILVES-RSA-SIGNATURE');
   assert.equal(JSON.parse(readFileSync(json, 'utf8')).grade, 'C');
+  const cbom = join(root, 'out.cbom.json');
+  run('scan', root, '--cbom', cbom);
+  const component = JSON.parse(readFileSync(cbom, 'utf8')).components[0];
+  assert.equal(component.cryptoProperties.algorithmProperties.primitive, 'signature');
+  assert.equal(component.evidence.occurrences[0].line, 1);
+});
+
+test('every recipe can be shown, and every finding has one', async () => {
+  for (const name of recipeNames()) assert.ok(readRecipe(name).length > 0);
+  assert.throws(() => readRecipe('constructor'));
+  for (const purpose of ['encryption', 'key-exchange', 'signature', 'unknown'] as const) {
+    for (const file of ['A.java', 'A.cs']) assert.ok(recipesFor(file, purpose).length > 0);
+  }
 });
