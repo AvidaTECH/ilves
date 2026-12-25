@@ -34,6 +34,8 @@ The benchmark counts all crypto. Ilves reports only what a quantum computer can 
 
 **After adding `--all-crypto`:** 62 of 79 for all crypto, with no false alarms, F1 88%. The quantum-vulnerable result is the same, 17 of 20. We had seen the test and its answers when we wrote these rules, so this shows coverage, not a result on unseen code. The other tools were not rerun. Still missed: Google Tink, names chosen through reflection, enums and builders, and settings files.
 
+**After following Java records and default values:** 19 of 20 for quantum-vulnerable crypto and 67 of 79 for all crypto, still with no false alarms. This was also written after seeing the answers. On 16 real projects from the tests below, the change lost no finding and added none, so these patterns are rare there.
+
 In the first run Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
 
 ## Java and C#

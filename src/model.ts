@@ -107,4 +107,20 @@ export function addValue(map: Map<string, Variable>, name: string, type: string,
   }
 }
 
+/** Calls whose last argument is used when a value is missing, with their number of arguments. */
+const DEFAULT_CALLS = new Map([
+  ['orElse', 1],
+  ...['getOrDefault', 'getProperty', 'getString', 'requireNonNullElse', 'firstNonNull', 'defaultIfNull', 'defaultIfEmpty', 'defaultIfBlank', 'defaultString', 'GetValueOrDefault', 'GetValue'].map((name): [string, number] => [name, 2]),
+]);
+
+/** A call used as a value. For 'System.getProperty("alg", "RSA")' the default is a possible value too. */
+export function callExpr(path: string[], args: () => Expr[]): Expr {
+  const call: Expr = { k: 'call', path };
+  const count = DEFAULT_CALLS.get(path.at(-1) ?? '');
+  if (count === undefined) return call;
+  const given = args();
+  const fallback = given.at(-1);
+  return fallback && given.length === count ? { k: 'alt', options: [call, fallback] } : call;
+}
+
 export const POST_QUANTUM_NAME = /ML[-_]?KEM|ML[-_]?DSA|SLH[-_]?DSA|KYBER|DILITHIUM|SPHINCS|SNTRUP|NTRU|FRODO|FALCON|\bHQC\b|\bLMS\b|\bXMSS/i;

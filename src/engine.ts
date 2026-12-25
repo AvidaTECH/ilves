@@ -43,6 +43,8 @@ export interface Detected {
 }
 
 interface Resolved {
+  /** The value comes from an object that may be created where Ilves cannot see it. */
+  open?: boolean;
   values: { text: string; at: Location }[];
   params: { method: Method; index: number }[];
 }
@@ -253,7 +255,7 @@ class Project {
       const algorithm = classifyName(text, kind);
       if (algorithm) this.report(file, call.line, algorithm, text, api, confidence, source);
     }
-    if (resolved.values.length === 0 && resolved.params.length === 0 && !guessed) {
+    if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed) {
       const list = OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
       list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
     }
@@ -338,7 +340,7 @@ class Project {
         const known = KNOWN_CONSTANTS.get(owner + '.' + name);
         if (known) return { values: [{ text: known, at: { file: context.file.path, line: expr.line } }], params: [] };
         // 'scheme.name' is a field of the class that 'scheme' has.
-        const type = path.length === 2 ? this.findVariable(context, owner)?.variable.type : undefined;
+        const type = path.length === 2 ? this.typeOf(this.findVariable(context, owner)?.variable) : '';
         for (const cls of this.lineage(type || owner)) {
           const found = this.findField(cls, name, context.file);
           if (found) return this.resolveVariable(found, depth);
@@ -346,23 +348,38 @@ class Project {
         return none;
       }
       case 'call': {
-        if (expr.path.length > 2) return none;
-        const onValue = expr.path.length === 2 && expr.path[0] !== 'this' && !/^[A-Z]/.test(expr.path[0] ?? '');
-        const owner = expr.path.length === 2 && expr.path[0] !== 'this' ? (expr.path[0] ?? '') : context.cls;
-        const name = expr.path.at(-1) ?? '';
-        const outside = expr.path.length === 1 || onValue ? this.topLevelOwners(context.file, name).map((file) => file.topLevel) : [];
-        for (const cls of new Set([...(onValue ? [] : this.lineage(owner)), ...outside])) {
-          const found = this.methods.get(cls + '.' + name)?.filter(({ method }) => !onValue || method.extension);
+        const path = expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path;
+        if (path.length > 2) return none;
+        const onValue = path.length === 2 && !/^[A-Z]/.test(path[0] ?? '');
+        const owner = path.length === 2 ? (path[0] ?? '') : context.cls;
+        const name = path.at(-1) ?? '';
+        // 'spec.algorithm()' is a method of the class that 'spec' has.
+        const type = onValue ? this.typeOf(this.findVariable(context, owner)?.variable) : '';
+        const outside = path.length === 1 || onValue ? this.topLevelOwners(context.file, name).map((file) => file.topLevel) : [];
+        const own = onValue ? (type ? this.lineage(type) : []) : this.lineage(owner);
+        for (const cls of new Set([...own, ...outside])) {
+          const found = this.methods.get(cls + '.' + name)?.filter(({ method }) => !onValue || method.extension || own.includes(cls));
           if (!found?.length) continue;
           const results = found.flatMap(({ file, method }) => method.results.map((result) => this.resolve(result, { file, cls, method }, depth + 1)));
-          // A parameter of the helper is not a parameter of its caller, so only fixed values count.
-          return { values: merge(results).values, params: [] };
+          // A parameter of the helper is not a parameter of its caller. A constructor parameter is known where the object is created.
+          const { values, params } = merge(results);
+          const created = params.filter(({ method }) => method.name === '<init>');
+          return { values, params: created, open: created.length > 0 };
         }
         return none;
       }
       default:
         return none;
     }
+  }
+
+  /** The class of a variable. For 'var spec = new KeySpec()' it comes from the value. */
+  private typeOf(variable: Variable | undefined): string {
+    if (!variable) return '';
+    if (variable.type && variable.type !== 'var') return variable.type;
+    const value = variable.values[0]?.expr;
+    const created = value?.k === 'call' ? (value.path.at(-1) ?? '') : '';
+    return this.parents.has(created) ? created : '';
   }
 
   private resolveVariable(found: { variable: Variable; context: Context }, depth: number): Resolved {
@@ -397,5 +414,5 @@ function push<T>(map: Map<string, T[]>, key: string, value: T): void {
 }
 
 function merge(results: Resolved[]): Resolved {
-  return { values: results.flatMap((r) => r.values), params: results.flatMap((r) => r.params) };
+  return { values: results.flatMap((r) => r.values), params: results.flatMap((r) => r.params), open: results.some((r) => r.open) };
 }
