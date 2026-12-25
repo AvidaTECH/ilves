@@ -80,6 +80,11 @@ test('lists calls with an unknown algorithm instead of guessing', async () => {
   assert.equal(result.unresolved.length, 1);
 });
 
+test('does not list calls to an unrelated type that is also called Cipher', async () => {
+  const result = await scan(project({ 'Vault.kt': 'package a\nclass Cipher\ninterface Source { fun getCipher(id: String): Cipher }\nfun use(source: Source, id: Int) = source.getCipher(id.toString())' }));
+  assert.deepEqual([result.detections, result.unresolved], [[], []]);
+});
+
 test('marks test code and leaves it out of the grade', async () => {
   const result = await scan(project({ 'src/test/java/ATest.java': 'import javax.crypto.*; class ATest { void m() throws Exception { Cipher.getInstance("RSA"); } }' }));
   const findings = result.detections.map(toFinding);

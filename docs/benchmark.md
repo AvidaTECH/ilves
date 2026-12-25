@@ -1,8 +1,13 @@
 # Benchmark on unseen code
 
+- [Java and C#](#java-and-c), with five other tools
+- [Kotlin](#kotlin), Ilves only
+
+## Java and C#
+
 Run on 26 December 2026 with the first version of the scanner. It was finished before these repos were chosen, and its detection code is the same as in commit [`2e1286e`](https://github.com/AvidaTECH/ilves/commit/2e1286e8a084a1d92bb661e082e8816825e3047d). For the earlier tests on other repos, see [evaluation.md](evaluation.md).
 
-## Result
+### Result
 
 Calls that use quantum-vulnerable crypto, outside test code:
 
@@ -27,18 +32,18 @@ Time for one run:
 
 CBOMkit took 26 s on wiremock. On the other three it was stopped after at least 9 minutes without a result. It ran offline in a sandbox, and the bitwarden and NuGet.Client runs shared the machine, so other setups may give a different result.
 
-## Read this before quoting the numbers
+### Read this before quoting the numbers
 
 - **One repo dominates.** milo has 67 of the 86 calls. In the other three, Ilves found 9 of 19.
 - **The answer list is incomplete.** Ilves reported 12 more places. All 12 were read by hand and use real vulnerable crypto, so they are not counted as false alarms. Other tools' extra findings were not all checked.
 - **The same person wrote Ilves and the answer list.** The list was frozen before any scanner ran on these repos, but an independent check is still needed.
 - **Four repos are a small sample.** Do not turn this into a general accuracy claim.
 
-## What Ilves missed
+### What Ilves missed
 
 All 10 misses were C# code that reads a key from a certificate, such as `GetRSAPrivateKey()`. A rule for this was added after the test. Ilves now finds 86 of 86 on these repos, but that is no longer a fair test.
 
-## Repos
+### Repos
 
 | Repo | Version | Commit |
 |---|---|---|
@@ -48,3 +53,28 @@ All 10 misses were C# code that reads a key from a certificate, such as `GetRSAP
 | NuGet/NuGet.Client | default branch | `b9583fa` |
 
 A finding matches when it is on the line of the call or one line away, and the algorithm fits.
+
+## Kotlin
+
+Run on 26 December 2026. The repos were chosen and the answer list was frozen before Ilves ran on them. No other tool was tested on Kotlin.
+
+| Use of quantum-vulnerable crypto, outside test code | Found |
+|---|---|
+| The algorithm is written in the code | **60/67** |
+| Key and signer classes of Nimbus JOSE | 3/25 |
+| The algorithm is only known at run time | 1/11 |
+
+- **One repo dominates.** 89 of the 103 uses are in waltid-identity. Element X has none, and Ilves reported none there.
+- **The answer list had mistakes.** Two entries were inside comments and were removed after the run. Ilves also reported 9 places that were not on the list. All 9 were read by hand and are real.
+- **The same person wrote Ilves and the answer list**, as above.
+
+After the test, Ilves learned Android's `KeyProperties` constants and how to follow values through properties and extension functions. It now finds 64 of the 67, but that is no longer a fair test. Nimbus classes such as `ECKeyGenerator` and `RSASSASigner` still need rules, for Java too.
+
+| Repo | Commit | Kotlin files | Time |
+|---|---|---|---|
+| walt-id/waltid-identity | `2b664ca` | 4,828 | 7.2 s |
+| bitwarden/android | `5065b15` | 2,697 | 3.5 s |
+| corda/corda | `d9b24bf` | 1,811 | 3.1 s |
+| element-hq/element-x-android | `1ebe724` | 4,504 | 4.4 s |
+
+Across all 14,390 files scanned in these repos, 209 could not be fully parsed. Ilves still scans the rest of such a file and lists it in the JSON report.

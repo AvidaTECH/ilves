@@ -29,6 +29,13 @@ interface Keys {
     fun factory(name: String): KeyFactory
 }
 
+private fun Boolean.digestName(): String = when (this) {
+    true -> "SHA256"
+    false -> "SHA512"
+}
+
+fun signedBy(scheme: Scheme) = Signature.getInstance(scheme.jcaName)
+
 fun ByteArray.signWith(name: String) = Signature.getInstance(name)
 
 class Unrelated {
@@ -43,5 +50,6 @@ fun use(keys: Keys) {
     keysOrDefault()
     "text".toByteArray().signWith("SHA256withRSA") // expect: RSA signature
     signWith()
+    Signature.getInstance("${true.digestName()}withECDSA") // expect: ECDSA signature
     val local = keys.factory("DSA") // expect: DSA signature
 }

@@ -2,7 +2,7 @@
   "name": "ilves",
   "version": "0.0.0",
   "private": true,
-  "description": "Find quantum-vulnerable cryptography in Java and .NET code and see how to fix it",
+  "description": "Find quantum-vulnerable cryptography in Java, Kotlin and .NET code and see how to fix it",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

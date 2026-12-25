@@ -1,5 +1,6 @@
 package demo
 
+import android.security.keystore.KeyProperties
 import java.security.KeyFactory
 import java.security.KeyPairGenerator as Generator
 import java.security.Signature
@@ -30,6 +31,8 @@ class Direct(private val fromConstructor: String = "DSA") {
         java.security.KeyPairGenerator.getInstance("DH") // expect: DH key-exchange
         KeyAgreement.getInstance(exchange) // expect: XDH key-exchange
         KeyFactory.getInstance(fromConstructor) // expect: DSA signature
+        Generator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore") // expect: RSA unknown
+        Cipher.getInstance(KeyProperties.KEY_ALGORITHM_AES + "/" + KeyProperties.BLOCK_MODE_GCM + "/NoPadding")
         RSAEngine() // expect: RSA unknown
         val chosen = if (strong) "Ed25519" else "SHA256withRSA"
         Signature.getInstance(chosen) // expect: EdDSA signature // expect: RSA signature

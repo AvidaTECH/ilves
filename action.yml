@@ -1,5 +1,5 @@
 name: Ilves
-description: Find quantum-vulnerable cryptography in Java and C# code
+description: Find quantum-vulnerable cryptography in Java, Kotlin and C# code
 inputs:
   path:
     description: Folder to scan

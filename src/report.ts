@@ -24,7 +24,7 @@ export function toText(report: Report, showAll: boolean): string {
   const main = report.findings.filter((finding) => !finding.inTests);
   const inTests = report.findings.length - main.length;
   const lines: string[] = [];
-  if (report.grade === null) return 'No Java or C# files found.\n';
+  if (report.grade === null) return 'No Java, Kotlin or C# files found.\n';
   lines.push('Quantum readiness: ' + report.grade, '');
   lines.push(plural(main.length, 'place') + ' with quantum-vulnerable crypto in ' + plural(report.filesScanned, 'file') + '.');
   for (const severity of SEVERITIES) {

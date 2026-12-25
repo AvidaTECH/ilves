@@ -48,6 +48,20 @@ export const RETURNED_KIND: Record<Platform, Record<string, NameKind>> = {
   dotnet: { ISigner: 'signature', IBasicAgreement: 'agreement', IAsymmetricCipherKeyPairGenerator: 'key' },
 };
 
+/** Android constants that stand for algorithm names, as documented for android.security.keystore.KeyProperties. */
+export const KNOWN_CONSTANTS = new Map([
+  ['KeyProperties.KEY_ALGORITHM_RSA', 'RSA'],
+  ['KeyProperties.KEY_ALGORITHM_EC', 'EC'],
+  ['KeyProperties.KEY_ALGORITHM_AES', 'AES'],
+  ['KeyProperties.BLOCK_MODE_CBC', 'CBC'],
+  ['KeyProperties.BLOCK_MODE_ECB', 'ECB'],
+  ['KeyProperties.BLOCK_MODE_GCM', 'GCM'],
+  ['KeyProperties.ENCRYPTION_PADDING_NONE', 'NoPadding'],
+  ['KeyProperties.ENCRYPTION_PADDING_PKCS7', 'PKCS7Padding'],
+  ['KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1', 'PKCS1Padding'],
+  ['KeyProperties.ENCRYPTION_PADDING_RSA_OAEP', 'OAEPPadding'],
+]);
+
 const table = (packages: string[], entries: [string, Family, Purpose][]): Map<string, FixedApi> =>
   new Map(entries.flatMap(([names, family, purpose]) => names.split(' ').map((name): [string, FixedApi] => [name, { packages, family, purpose }])));
 
