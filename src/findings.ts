@@ -1,5 +1,6 @@
 import type { Family, Purpose } from './algorithms.ts';
 import type { Detection } from './engine.ts';
+import { recipesFor } from './recipes.ts';
 
 export type Severity = 'high' | 'medium' | 'low';
 export const SEVERITIES: Severity[] = ['high', 'medium', 'low'];
@@ -9,6 +10,8 @@ export interface Finding extends Detection {
   severity: Severity;
   explanation: string;
   fix: string;
+  /** Names of code examples for 'ilves recipe'. */
+  recipes: string[];
   inTests: boolean;
 }
 
@@ -56,5 +59,6 @@ export function toFinding(detection: Detection & { inTests: boolean }): Finding 
     severity,
     explanation: FAMILY_NAMES[family] + ' ' + EXPLANATIONS[purpose] + hybridNote,
     fix: FIXES[purpose],
+    recipes: recipesFor(detection.file, purpose),
   };
 }

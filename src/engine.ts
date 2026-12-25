@@ -1,6 +1,6 @@
 import { classifyName, type Family, type NameKind, type Purpose } from './algorithms.ts';
 import type { Call, Expr, Method, SourceFile, Variable } from './model.ts';
-import { classifyJwtConstant, CONSTRUCTORS, JWT_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, JWT_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -129,6 +129,8 @@ class Project {
       return;
     }
     if (file.language !== 'csharp') return;
+    const certificateKey = call.kind === 'call' ? CERTIFICATE_KEYS.get(member) : undefined;
+    if (certificateKey && this.isFrom(file, [], certificateKey.packages)) this.report(file, call.line, certificateKey, certificateKey.family, member, 'high', null);
     for (const arg of call.args) {
       const padding = arg.k === 'ref' ? PADDING_ARGUMENTS[arg.path.at(-2) ?? ''] : undefined;
       if (padding && this.isFrom(file, [], padding.packages)) this.report(file, call.line, padding, 'RSA', member, 'high', null);

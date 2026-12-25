@@ -2,23 +2,29 @@
 import { readFileSync } from 'node:fs';
 import { stat, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
 import { gradeOf } from './grade.ts';
+import { readRecipe, recipeNames } from './recipes.ts';
 import { toJson, toSarif, toText, type Report } from './report.ts';
 import { scan } from './scan.ts';
 
 const HELP = `Usage: ilves scan <folder or https URL> [options]
+       ilves recipe <name>
 
 Finds quantum-vulnerable cryptography in Java and C# code.
 
 Options:
   --json <file>          Write a JSON report
   --sarif <file>         Write a SARIF report for code scanning tools
+  --cbom <file>          Write a CycloneDX 1.6 list of the algorithms found
   --fail-on <severity>   Exit with code 1 at this severity or higher: high, medium, low
   --all                  Show every finding in the terminal
   --version              Show the version
   --help                 Show this help
+
+Recipes (code examples): ${recipeNames().join(', ')}
 
 Exit codes: 0 finished, 1 findings at or above --fail-on, 2 could not scan
 `;
@@ -31,6 +37,7 @@ async function main(): Promise<number> {
     options: {
       json: { type: 'string' },
       sarif: { type: 'string' },
+      cbom: { type: 'string' },
       'fail-on': { type: 'string' },
       all: { type: 'boolean', default: false },
       version: { type: 'boolean', default: false },
@@ -46,6 +53,10 @@ async function main(): Promise<number> {
     return 0;
   }
   const [command, target] = positionals;
+  if (command === 'recipe' && positionals.length <= 2) {
+    process.stdout.write(readRecipe(target ?? ''));
+    return 0;
+  }
   if (command !== 'scan' || !target || positionals.length > 2) throw new Error('Expected: ilves scan <folder or https URL>. Use --help for options.');
   const failOn = values['fail-on'];
   if (failOn !== undefined && !SEVERITIES.includes(failOn as Severity)) throw new Error('--fail-on must be high, medium or low.');
@@ -53,6 +64,7 @@ async function main(): Promise<number> {
   const report = await scanTarget(target);
   if (values.json) await writeFile(values.json, toJson(report));
   if (values.sarif) await writeFile(values.sarif, toSarif(report));
+  if (values.cbom) await writeFile(values.cbom, toCbom(report));
   process.stdout.write(toText(report, values.all));
 
   if (failOn === undefined) return 0;
