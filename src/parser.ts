@@ -1,0 +1,49 @@
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { Language, Parser, type Node } from 'web-tree-sitter';
+import { readCSharp, splitBranches } from './languages/csharp.ts';
+import { readJava } from './languages/java.ts';
+import type { LanguageId, SourceFile } from './model.ts';
+
+interface Adapter {
+  grammar: string;
+  wasm: string;
+  read: (root: Node, path: string) => SourceFile;
+  /** Splits a file into copies that are parsed one by one, for languages with conditional compilation. */
+  split?: (text: string) => string[];
+}
+
+/** To support another language, add its grammar and an adapter here. */
+const ADAPTERS: Record<LanguageId, Adapter> = {
+  java: { grammar: 'tree-sitter-java', wasm: 'tree-sitter-java.wasm', read: readJava },
+  csharp: { grammar: 'tree-sitter-c-sharp', wasm: 'tree-sitter-c_sharp.wasm', read: readCSharp, split: splitBranches },
+};
+
+/** Released builds carry their own grammars. A source checkout uses the ones in node_modules. */
+function grammarFile(adapter: Adapter): string {
+  const bundled = fileURLToPath(new URL('./grammars/' + adapter.wasm, import.meta.url));
+  return existsSync(bundled) ? bundled : createRequire(import.meta.url).resolve(adapter.grammar + '/' + adapter.wasm);
+}
+
+export async function createReader(languages: Iterable<LanguageId>): Promise<(text: string, path: string, language: LanguageId) => SourceFile[]> {
+  await Parser.init();
+  const parsers = new Map<LanguageId, Parser>();
+  for (const id of new Set(languages)) {
+    const parser = new Parser();
+    parser.setLanguage(await Language.load(grammarFile(ADAPTERS[id])));
+    parsers.set(id, parser);
+  }
+  return (text, path, language) => {
+    const { read, split } = ADAPTERS[language];
+    return (split?.(text) ?? [text]).flatMap((copy) => {
+      const tree = parsers.get(language)?.parse(copy);
+      if (!tree) return [];
+      try {
+        return [read(tree.rootNode, path)];
+      } finally {
+        tree.delete();
+      }
+    });
+  };
+}
