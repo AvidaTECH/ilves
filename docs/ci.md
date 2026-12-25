@@ -20,7 +20,7 @@ Add one step after the checkout:
 | `sarif` | `ilves.sarif` | SARIF report |
 | `cbom` | `ilves.cbom.json` | CycloneDX report |
 
-There is no release yet. `@main` follows every change, so use a full commit ID instead if you need a fixed version.
+`@main` follows every change. Use a full commit ID instead if you need a fixed version.
 
 To show results under Security, upload the SARIF file with `github/codeql-action/upload-sarif`.
 
@@ -29,10 +29,7 @@ To show results under Security, upload the SARIF file with `github/codeql-action
 GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
-git clone --depth 1 https://github.com/AvidaTECH/ilves ../ilves
-npm --prefix ../ilves ci --ignore-scripts
-npm --prefix ../ilves run build
-node ../ilves/dist/cli.js scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
+npx --yes ilves@0.1.0 scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
 ```
 
 | Exit code | Meaning |
