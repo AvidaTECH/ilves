@@ -1,0 +1,50 @@
+# Benchmark on unseen code
+
+Run on 26 December 2026 with the first version of the scanner. It was finished before these repos were chosen, and its detection code is the same as in commit [`2e1286e`](https://github.com/AvidaTECH/ilves/commit/2e1286e8a084a1d92bb661e082e8816825e3047d). For the earlier tests on other repos, see [evaluation.md](evaluation.md).
+
+## Result
+
+Calls that use quantum-vulnerable crypto, outside test code:
+
+| Tool | milo (Java) | wiremock (Java) | bitwarden (C#) | NuGet.Client (C#) | Total |
+|---|---|---|---|---|---|
+| **Ilves** | 67/67 | 1/1 | 8/16 | 0/2 | **76/86** |
+| qScan 0.12.0 | 56/67 | 0/1 | 4/16 | 0/2 | 60/86 |
+| Quantum Scan 0.7.0 | 45/67 | 0/1 | 2/16 | 0/2 | 47/86 |
+| PQSwitch 1.0.10 | 1/67 | 0/1 | 0/16 | 0/2 | 1/86 |
+| Shorline 0.2.0 (Java only) | 56/67 | 0/1 | n/a | n/a | 56/68 |
+| CBOMkit 3.0.0-beta.3 | not finished | 1/1 | not finished | not finished | n/a |
+
+Time for one run:
+
+| Tool | milo | wiremock | bitwarden | NuGet.Client |
+|---|---|---|---|---|
+| Ilves | 4.6 s | 0.7 s | 16.6 s | 7.1 s |
+| qScan | 1.7 s | 0.4 s | 4.0 s | 2.4 s |
+| Quantum Scan | 8.1 s | 1.1 s | 19.7 s | 4.4 s |
+| PQSwitch | 25.4 s | 3.1 s | 40.6 s | 17.6 s |
+| Shorline | 0.9 s | 0.1 s | n/a | n/a |
+
+CBOMkit took 26 s on wiremock. On the other three it was stopped after at least 9 minutes without a result. It ran offline in a sandbox, and the bitwarden and NuGet.Client runs shared the machine, so other setups may give a different result.
+
+## Read this before quoting the numbers
+
+- **One repo dominates.** milo has 67 of the 86 calls. In the other three, Ilves found 9 of 19.
+- **The answer list is incomplete.** Ilves reported 12 more places. All 12 were read by hand and use real vulnerable crypto, so they are not counted as false alarms. Other tools' extra findings were not all checked.
+- **The same person wrote Ilves and the answer list.** The list was frozen before any scanner ran on these repos, but an independent check is still needed.
+- **Four repos are a small sample.** Do not turn this into a general accuracy claim.
+
+## What Ilves missed
+
+All 10 misses were C# code that reads a key from a certificate, such as `GetRSAPrivateKey()`. A rule for this was added after the test. Ilves now finds 86 of 86 on these repos, but that is no longer a fair test.
+
+## Repos
+
+| Repo | Version | Commit |
+|---|---|---|
+| eclipse-milo/milo | v1.2.0 | `fa12ba5` |
+| wiremock/wiremock | 3.13.3 | `0a2ab79` |
+| bitwarden/server | v2026.11.4 | `36b4762` |
+| NuGet/NuGet.Client | default branch | `b9583fa` |
+
+A finding matches when it is on the line of the call or one line away, and the algorithm fits.
