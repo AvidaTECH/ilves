@@ -1,0 +1,35 @@
+name: Ilves
+description: Find quantum-vulnerable cryptography in Java and C# code
+inputs:
+  path:
+    description: Folder to scan
+    default: .
+  fail-on:
+    description: Fail the job at this severity or higher (high, medium or low). Empty means never.
+    default: ''
+  sarif:
+    description: Where to write the SARIF report
+    default: ilves.sarif
+  cbom:
+    description: Where to write the CycloneDX CBOM
+    default: ilves.cbom.json
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+    - shell: bash
+      env:
+        ILVES: ${{ github.action_path }}/dist/cli.js
+        SCAN_PATH: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        SARIF: ${{ inputs.sarif }}
+        CBOM: ${{ inputs.cbom }}
+      run: |
+        args=(scan "$SCAN_PATH" --sarif "$SARIF" --cbom "$CBOM")
+        if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        node "$ILVES" "${args[@]}"
