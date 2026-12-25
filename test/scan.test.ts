@@ -71,7 +71,7 @@ test('follows a name passed through a constructor', async () => {
 });
 
 test('ignores classes that only share a name with a crypto class', async () => {
-  assert.deepEqual(await found({ 'A.java': 'class A { void m() { new RSAEngine(); Signature.getInstance("SHA256withRSA"); } }', 'B.cs': 'class B { void M() { var r = RSA.Create(); } }' }), []);
+  assert.deepEqual(await found({ 'A.java': 'class A { void m() { new RSAEngine(); new RSASSASigner(null); new ECKeyGenerator(null); Signature.getInstance("SHA256withRSA"); } }', 'B.cs': 'class B { void M() { var r = RSA.Create(); } }' }), []);
 });
 
 test('lists calls with an unknown algorithm instead of guessing', async () => {
