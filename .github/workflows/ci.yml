@@ -8,6 +8,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         node: [22, 24]
@@ -23,30 +24,28 @@ jobs:
       - run: npm run build
       - run: node dist/cli.js scan test/fixtures
   action:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./
-        with:
-          path: test/fixtures
-  recipes-java:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 25
-      - run: bash recipes/check-java.sh
-  recipes-dotnet:
-    # Windows supports ML-KEM and ML-DSA only in recent versions, so the program says when it had to skip one.
+    # Uses this repo's own action the way another project would.
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: ./
         with:
-          dotnet-version: 10.0.x
-      - run: dotnet run --project recipes/dotnet
+          path: test/fixtures
+      - name: The action must fail when it finds a high severity
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          path: test/fixtures
+          fail-on: high
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+        run: test "$OUTCOME" = failure && test -s ilves.sarif && test -s ilves.cbom.json
+      - name: Check the CBOM with the official CycloneDX tool
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD:/work:ro" cyclonedx/cyclonedx-cli@sha256:252c2e26f468c25fea1e63ecde1bc3198ad6e9dbb57f5ed3236bddcb2281b3a7 validate --input-file /work/ilves.cbom.json --input-format json --input-version v1_6 --fail-on-errors

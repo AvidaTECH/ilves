@@ -1,10 +1,10 @@
 # Use Ilves in CI/CD
 
-Ilves needs Node.js 22.18 or newer. A scan does not use the network, so it also works on build servers without internet access once Ilves is installed.
-
-> Ilves is not published yet. The examples below show how it will be used and have not been run on these services.
+Ilves reads source code only, so it can run before the build. Installing it needs Node.js 22.18 or newer and access to npm. The scan itself does not use the network.
 
 ## GitHub Actions
+
+Add one step after the checkout:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -13,23 +13,35 @@ Ilves needs Node.js 22.18 or newer. A scan does not use the network, so it also 
     fail-on: high
 ```
 
-This writes `ilves.sarif` and `ilves.cbom.json`. To show results under Security, upload the SARIF file with `github/codeql-action/upload-sarif`.
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | Folder to scan |
+| `fail-on` | empty | Fail the job at `high`, `medium` or `low` and above. Empty means never. |
+| `sarif` | `ilves.sarif` | SARIF report |
+| `cbom` | `ilves.cbom.json` | CycloneDX report |
 
-## Any other CI system
+There is no release yet. `@main` follows every change, so use a full commit ID instead if you need a fixed version.
 
-Use the same command in GitLab CI, Jenkins, Azure DevOps or AWS CodeBuild:
+To show results under Security, upload the SARIF file with `github/codeql-action/upload-sarif`.
+
+## Other CI systems
+
+GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
-node path/to/ilves/dist/cli.js scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
+git clone --depth 1 https://github.com/AvidaTECH/ilves ../ilves
+npm --prefix ../ilves ci --ignore-scripts
+npm --prefix ../ilves run build
+node ../ilves/dist/cli.js scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
 ```
-
-The build fails when the exit code is not 0.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Finished |
 | 1 | Findings at or above `--fail-on` |
 | 2 | Could not scan |
+
+The reports are written before the build fails, so you can still save them.
 
 ## SonarQube
 
