@@ -4,7 +4,7 @@ import type { LanguageId } from './model.ts';
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.cs': 'csharp' };
+const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.cs': 'csharp' };
 const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules', 'target', 'build', 'bin', 'obj', 'out', 'dist']);
 
 export interface FoundFile {
@@ -66,5 +66,5 @@ export async function readSource(root: string, path: string): Promise<string | n
 }
 
 export function isTestPath(path: string): boolean {
-  return /(^|\/)(tests?|testing|[^/]*[._-]tests?|[^/]*Tests?|integration-?tests?|test-?fixtures|benchmarks?|[^/]*Benchmarks?)\//i.test(path) || /(Tests?|IT|TestCase)\.(java|cs)$/.test(path);
+  return /(^|\/)(tests?|testing|[^/]*[._-]tests?|[^/]*Tests?|integration-?tests?|test-?fixtures|benchmarks?|[^/]*Benchmarks?)\//i.test(path) || /(Tests?|IT|TestCase)\.(java|kt|cs)$/.test(path);
 }

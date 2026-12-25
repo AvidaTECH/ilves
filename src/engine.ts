@@ -1,5 +1,5 @@
 import { classifyName, type Family, type NameKind, type Purpose } from './algorithms.ts';
-import type { Call, Expr, Method, SourceFile, Variable } from './model.ts';
+import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
 import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, JWT_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
@@ -35,10 +35,11 @@ interface Resolved {
 interface Wrapper {
   cls: string;
   name: string;
-  arity: number;
+  params: Param[];
   param: number;
   kind: NameKind;
   api: string;
+  extension: boolean | undefined;
 }
 
 interface Context {
@@ -48,6 +49,9 @@ interface Context {
 }
 
 const MAX_DEPTH = 8;
+
+/** Names Kotlin gives to the single instance behind 'object' and 'companion object'. */
+const SINGLETON = new Set(['INSTANCE', 'Companion']);
 
 export function detect(files: SourceFile[]): { detections: Detection[]; unresolved: Unresolved[] } {
   const project = new Project(files);
@@ -60,6 +64,7 @@ class Project {
   private readonly parents = new Map<string, Set<string>>();
   private readonly methods = new Map<string, { file: SourceFile; method: Method }[]>();
   private readonly callsByName = new Map<string, { file: SourceFile; call: Call }[]>();
+  private readonly topLevelFiles = new Map<string, (SourceFile & { topLevel: string })[]>();
   private readonly globalImports: string[];
   private readonly detections = new Map<string, Detection>();
   private readonly unresolved = new Map<string, Unresolved>();
@@ -70,6 +75,7 @@ class Project {
     this.files = files;
     this.globalImports = files.flatMap((file) => file.imports.filter((name) => name.startsWith('global ')).map((name) => name.slice(7)));
     for (const file of files) {
+      if (hasTopLevel(file)) push(this.topLevelFiles, file.namespace, file);
       for (const [cls, fields] of file.fields) push(this.fieldsByClass, cls, { file, fields });
       for (const [cls, bases] of file.parents) {
         const known = this.parents.get(cls) ?? new Set<string>();
@@ -94,20 +100,20 @@ class Project {
 
   /** Helpers such as 'KeyFactory getKeyFactory(String algorithm)' hide the real call behind an interface. */
   private addFactoryMethod(file: SourceFile, method: Method): void {
-    const kind = RETURNED_KIND[file.language][method.returns];
+    const kind = RETURNED_KIND[file.platform][method.returns];
     const param = method.params.findIndex((p) => /^string$/i.test(p.type));
     if (!kind || param < 0) return;
-    this.addWrapper({ cls: method.cls, name: method.name, arity: method.params.length, param, kind, api: method.cls + '.' + method.name });
+    this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, kind, api: method.cls + '.' + method.name, extension: method.extension });
   }
 
   private addWrapper(wrapper: Wrapper): void {
-    const key = [wrapper.cls, wrapper.name, wrapper.arity, wrapper.param, wrapper.kind].join('|');
+    const key = [wrapper.cls, wrapper.name, wrapper.params.length, wrapper.param, wrapper.kind].join('|');
     if (this.wrappers.has(key)) return;
     this.wrappers.set(key, wrapper);
     this.queue.push(wrapper);
     // A call through an interface or base class reaches this method too.
     for (const cls of this.lineage(wrapper.cls)) {
-      const declared = this.methods.get(cls + '.' + wrapper.name)?.some(({ method }) => method.params.length === wrapper.arity);
+      const declared = this.methods.get(cls + '.' + wrapper.name)?.some(({ method }) => method.params.length === wrapper.params.length);
       if (cls !== wrapper.cls && wrapper.name !== '<init>' && declared) this.addWrapper({ ...wrapper, cls });
     }
   }
@@ -117,18 +123,18 @@ class Project {
     const member = call.kind === 'new' ? 'new' : (call.path.at(-1) ?? '');
     const api = call.kind === 'new' ? 'new ' + type : type + '.' + member;
 
-    const namedApi = NAMED_APIS[file.language].find((rule) => rule.type === type && rule.member === member);
+    const namedApi = NAMED_APIS[file.platform].find((rule) => rule.type === type && rule.member === member);
     if (namedApi && this.isFrom(file, call.path, namedApi.packages)) {
       const arg = call.args[namedApi.arg];
       if (arg) this.checkName(file, call, arg, namedApi.kind, api, 'high');
       return;
     }
-    const fixed = call.kind === 'new' ? CONSTRUCTORS[file.language].get(type.toLowerCase()) : STATIC_CALLS[file.language].get(api);
+    const fixed = call.kind === 'new' ? CONSTRUCTORS[file.platform].get(type.toLowerCase()) : STATIC_CALLS[file.platform].get(api);
     if (fixed && this.isFrom(file, call.path, fixed.packages)) {
       this.report(file, call.line, fixed, fixed.family, api, 'high', null);
       return;
     }
-    if (file.language !== 'csharp') return;
+    if (file.platform !== 'dotnet') return;
     const certificateKey = call.kind === 'call' ? CERTIFICATE_KEYS.get(member) : undefined;
     if (certificateKey && this.isFrom(file, [], certificateKey.packages)) this.report(file, call.line, certificateKey, certificateKey.family, member, 'high', null);
     for (const arg of call.args) {
@@ -140,7 +146,7 @@ class Project {
   private checkConstants(file: SourceFile): void {
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
-      const rule = JWT_CONSTANTS[file.language].find((r) => r.holder === ref.path.at(-2));
+      const rule = JWT_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2));
       if (!rule || !this.isFrom(file, ref.path, rule.packages)) continue;
       const name = ref.path.at(-1) ?? '';
       const found = classifyJwtConstant(name);
@@ -150,17 +156,18 @@ class Project {
 
   private checkWrapperCalls(wrapper: Wrapper): void {
     for (const { file, call } of this.callsByName.get(wrapper.name) ?? []) {
-      if (call.args.length !== wrapper.arity || !this.targets(file, call, wrapper)) continue;
-      const arg = call.args[wrapper.param];
+      if (!accepts(wrapper.params, call) || !this.targets(file, call, wrapper)) continue;
+      const named = call.argNames?.indexOf(wrapper.params[wrapper.param]?.name) ?? -1;
+      const arg = named >= 0 ? call.args[named] : call.argNames?.[wrapper.param] ? undefined : call.args[wrapper.param];
       if (arg) this.checkName(file, call, arg, wrapper.kind, wrapper.api, 'medium');
     }
   }
 
   private targets(file: SourceFile, call: Call, wrapper: Wrapper): boolean {
     if (call.kind === 'new') return call.path.at(-1) === wrapper.cls;
-    const receiver = call.path.slice(0, -1);
-    if (receiver.length === 0 || (receiver.length === 1 && receiver[0] === 'this')) {
-      return this.lineage(call.cls).includes(wrapper.cls) || file.imports.some((name) => name.endsWith('.' + wrapper.cls + '.' + wrapper.name) || name.endsWith('.' + wrapper.cls + '.*'));
+    const receiver = call.path.slice(0, -1).filter((part) => !SINGLETON.has(part));
+    if (receiver.length === 0 || (receiver.length === 1 && receiver[0] === 'this') || wrapper.extension) {
+      return this.lineage(call.cls).includes(wrapper.cls) || this.topLevelOwners(file, wrapper.name).some((owner) => owner.topLevel === wrapper.cls) || file.imports.some((name) => name.endsWith('.' + wrapper.cls + '.' + wrapper.name) || name.endsWith('.' + wrapper.cls + '.*'));
     }
     const last = receiver.at(-1) ?? '';
     if (last === wrapper.cls) return true;
@@ -170,10 +177,14 @@ class Project {
 
   private checkName(file: SourceFile, call: Call, arg: Expr, kind: NameKind, api: string, confidence: Confidence): void {
     const resolved = this.resolve(arg, { file, cls: call.cls, method: call.method }, 0);
+    const fallbacks: Resolved[] = [];
     for (const { method, index } of resolved.params) {
-      this.addWrapper({ cls: method.cls, name: method.name, arity: method.params.length, param: index, kind, api });
+      this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, kind, api, extension: method.extension });
+      const fallback = method.params[index]?.fallback;
+      const owner = fallback && this.methods.get(method.cls + '.' + method.name)?.find((known) => known.method === method);
+      if (owner) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
     }
-    for (const { text, at } of resolved.values) {
+    for (const { text, at } of [...resolved.values, ...merge(fallbacks).values]) {
       const algorithm = classifyName(text, kind);
       if (!algorithm) continue;
       const elsewhere = at.file !== file.path || at.line !== call.line;
@@ -193,7 +204,7 @@ class Project {
   /** Checks that a short name really comes from the expected library. */
   private isFrom(file: SourceFile, path: string[], packages: string[]): boolean {
     const qualified = path.join('.');
-    const imports = file.language === 'csharp' ? [...file.imports.map((name) => name.replace(/^global /, '')), ...this.globalImports] : file.imports;
+    const imports = file.platform === 'dotnet' ? [...file.imports.map((name) => name.replace(/^global /, '')), ...this.globalImports] : file.imports;
     const inside = (name: string, pkg: string): boolean => name === pkg || name.startsWith(pkg + '.');
     return packages.some((pkg) => inside(qualified, pkg) || inside(file.namespace, pkg) || imports.some((name) => inside(name, pkg)));
   }
@@ -213,7 +224,18 @@ class Project {
       const field = this.findField(cls, name, context.file);
       if (field) return field;
     }
+    for (const owner of this.topLevelOwners(context.file, name)) {
+      const variable = owner.fields.get(owner.topLevel)?.get(name);
+      if (variable) return { variable, context: { file: owner, cls: owner.topLevel, method: null } };
+    }
     return null;
+  }
+
+  /** Files whose functions and constants outside any class can be used here by their plain name. */
+  private topLevelOwners(from: SourceFile, name: string): (SourceFile & { topLevel: string })[] {
+    if (!from.topLevel) return [];
+    const imported = from.imports.filter((i) => i.endsWith('.' + name) || i.endsWith('.*')).map((i) => i.slice(0, i.lastIndexOf('.')));
+    return [...new Set([from.namespace, ...imported])].flatMap((namespace) => this.topLevelFiles.get(namespace) ?? []);
   }
 
   private findField(cls: string, name: string, from: SourceFile): { variable: Variable; context: Context } | null {
@@ -239,7 +261,7 @@ class Project {
         return first ? { values: [{ text: parts.map((values) => values[0]?.text ?? '').join(''), at: first.at }], params: [] } : none;
       }
       case 'ref': {
-        const path = expr.path.filter((part) => part !== 'this');
+        const path = expr.path.filter((part) => part !== 'this' && !SINGLETON.has(part));
         const name = path.at(-1) ?? '';
         if (path.length === 1) {
           const isLocal = context.method?.locals.has(name) ?? false;
@@ -258,8 +280,10 @@ class Project {
       case 'call': {
         if (expr.path.length > 2 || (expr.path.length === 2 && expr.path[0] !== 'this' && !/^[A-Z]/.test(expr.path[0] ?? ''))) return none;
         const owner = expr.path.length === 2 && expr.path[0] !== 'this' ? (expr.path[0] ?? '') : context.cls;
-        for (const cls of this.lineage(owner)) {
-          const found = this.methods.get(cls + '.' + (expr.path.at(-1) ?? ''));
+        const name = expr.path.at(-1) ?? '';
+        const outside = expr.path.length === 1 ? this.topLevelOwners(context.file, name).map((file) => file.topLevel) : [];
+        for (const cls of new Set([...this.lineage(owner), ...outside])) {
+          const found = this.methods.get(cls + '.' + name);
           if (!found) continue;
           const results = found.flatMap(({ file, method }) => method.results.map((result) => this.resolve(result, { file, cls, method }, depth + 1)));
           // A parameter of the helper is not a parameter of its caller, so only fixed values count.
@@ -288,6 +312,13 @@ class Project {
     }
     return null;
   }
+}
+
+const hasTopLevel = (file: SourceFile): file is SourceFile & { topLevel: string } => file.topLevel !== undefined;
+
+/** Parameters with a default value may be left out. */
+function accepts(params: Param[], call: Call): boolean {
+  return call.args.length <= params.length && call.args.length >= params.filter((param) => !param.fallback).length;
 }
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {

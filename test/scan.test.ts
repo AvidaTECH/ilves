@@ -30,7 +30,7 @@ const found = async (files: Record<string, string>): Promise<string[]> =>
   (await scan(project(files))).detections.map((d) => d.file + ':' + d.line + ' ' + d.family + ' ' + d.purpose);
 
 // Every vulnerable fixture line carries an 'expect' comment. Any other finding is a false alarm.
-for (const language of ['java', 'csharp']) {
+for (const language of ['java', 'kotlin', 'csharp']) {
   for (const name of readdirSync(join(fixtures, language))) {
     test('fixture ' + name, async () => {
       const text = readFileSync(join(fixtures, language, name), 'utf8');
@@ -51,6 +51,18 @@ test('follows a constant and a helper method into other files', async () => {
   assert.equal(result.detections.length, 1);
   assert.equal(result.detections[0]?.file, 'Use.java');
   assert.deepEqual(result.detections[0]?.source, { file: 'Names.java', line: 1 });
+});
+
+test('follows names and helpers between Kotlin and Java files', async () => {
+  const files = {
+    'a/names.kt': 'package a\nconst val SIG = "SHA256withRSA"\nobject Keys { const val EC = "EC" }',
+    'a/Open.kt': 'package a\nimport java.security.*\nfun open(name: String) = Signature.getInstance(name)\nobject Tool { fun keys(name: String) = KeyFactory.getInstance(name) }',
+    'b/Use.kt': 'package b\nimport a.SIG\nimport a.open as start\nfun use() {\n  start(SIG)\n  a.Tool.keys("DSA")\n}',
+    'b/Use.java': 'package b;\nimport a.*;\nclass Use { void run() {\n  OpenKt.open(NamesKt.SIG);\n  Tool.INSTANCE.keys(Keys.EC);\n  Old.cipher("AES");\n} }',
+    'b/Old.java': 'package b;\nimport javax.crypto.*;\nclass Old { static final String KEY = "RSA"; static Cipher cipher(String name) throws Exception { return Cipher.getInstance(name); } }',
+    'c/Other.kt': 'package c\nimport b.Old\nfun other() {\n  Old.cipher(Old.KEY)\n  open("SHA256withRSA")\n}\nfun open(name: String) = name',
+  };
+  assert.deepEqual(await found(files), ['b/Use.java:4 RSA signature', 'b/Use.java:5 EC unknown', 'b/Use.kt:5 RSA signature', 'b/Use.kt:6 DSA signature', 'c/Other.kt:4 RSA encryption']);
 });
 
 test('follows a name passed through a constructor', async () => {
@@ -110,6 +122,6 @@ test('every recipe can be shown, and every finding has one', async () => {
   for (const name of recipeNames()) assert.ok(readRecipe(name).length > 0);
   assert.throws(() => readRecipe('constructor'));
   for (const purpose of ['encryption', 'key-exchange', 'signature', 'unknown'] as const) {
-    for (const file of ['A.java', 'A.cs']) assert.ok(recipesFor(file, purpose).length > 0);
+    for (const file of ['A.java', 'A.kt', 'A.cs']) assert.ok(recipesFor(file, purpose).length > 0);
   }
 });
