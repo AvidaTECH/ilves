@@ -147,7 +147,7 @@ The trade-off: we must write and test every rule, and we lose CBOMkit's type res
 | Roslyn (SDK 9.0.311), default syntax | 8 | 1 | 0.3 s, 0.4 s |
 | Roslyn, preview syntax | 0 | 0 | 0.3 s, 0.4 s |
 
-Roslyn is also excellent, but it needs .NET and skips inactive `#if` code (69 and 83 files here had some). tree-sitter gives one engine for both languages: it also parsed all 1,839 Java files without errors, in under 0.7 s.
+Roslyn is also excellent, but it needs .NET. Both parsers miss some code behind `#if`: Roslyn skips inactive branches (69 and 83 files here had some), and this tree-sitter grammar silently drops `#else` branches without reporting an error. Ilves has to parse each branch separately. tree-sitter gives one engine for both languages: it also parsed all 1,839 Java files without errors, in under 0.7 s.
 
 tree-sitter gives syntax, not types. Ilves will have to resolve imports, constants and wrappers itself. **This is the main technical risk.**
 
