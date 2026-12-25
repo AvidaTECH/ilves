@@ -62,6 +62,7 @@ Instead of `.` you can use another folder or an `https` repository URL. The scan
 | `--sarif <file>` | Report for code scanning tools |
 | `--cbom <file>` | CycloneDX 1.6 list of the algorithms found |
 | `--json <file>` | Full report |
+| `--metrics <file>` | Totals for [Prometheus and Grafana](docs/ci.md#prometheus-and-grafana) |
 | `--all` | Show every finding in the terminal |
 | `--all-crypto` | Also list crypto that is not quantum-vulnerable, in the terminal, JSON and CycloneDX reports |
 

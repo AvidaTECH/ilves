@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { findFiles, MAX_FILE_BYTES } from '../src/files.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
+import { projectName, toMetrics } from '../src/metrics.ts';
 import { readFiles } from '../src/read.ts';
 import { readRecipe, recipeNames, recipesFor } from '../src/recipes.ts';
 import { scan } from '../src/scan.ts';
@@ -166,6 +167,15 @@ test('a key in AWS KMS gets its own rule and advice', async () => {
   assert.equal(finding?.ruleId, 'ILVES-AWSKMS-ECDSA-SIGNATURE');
   assert.match(finding?.fix ?? '', /ML_DSA_65/);
   assert.deepEqual(finding?.recipes, []);
+});
+
+test('metrics: totals without file names', async () => {
+  const { detections, ...rest } = await scan(project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' }), true);
+  const text = toMetrics({ version: '1', grade: 'C', ...rest, findings: detections.map(toFinding) }, 'a "b"\\c');
+  const label = 'project="a \\"b\\"\\\\c"';
+  for (const line of ['ilves_findings{' + label + ',severity="high"} 0', 'ilves_findings{' + label + ',severity="medium"} 1', 'ilves_other_crypto{' + label + ',algorithm="SHA-2",weak="false"} 1']) assert.ok(text.includes(line + '\n'), line);
+  assert.ok(!text.includes('A.java'));
+  assert.deepEqual(['https://user:secret@example.com/team/shop.git/', '/work/shop/', 'C:\\work\\shop'].map(projectName), ['shop', 'shop', 'shop']);
 });
 
 test('every recipe can be shown, and every finding has one', async () => {

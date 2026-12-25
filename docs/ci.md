@@ -40,6 +40,28 @@ npx --yes ilves@0.1.0 scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-o
 
 The reports are written before the build fails, so you can still save them.
 
+## Prometheus and Grafana
+
+`--metrics ilves.prom` writes the totals in the Prometheus text format. Ilves only writes the file and sends nothing. Bring it to Prometheus in the way you already use for build jobs, for example with a [Pushgateway](https://github.com/prometheus/pushgateway):
+
+```sh
+ilves scan . --metrics ilves.prom
+curl --fail --data-binary @ilves.prom https://pushgateway.example.com/metrics/job/ilves/repo/my-service
+```
+
+The metrics contain the project name, which is the name of the scanned folder, and algorithm names. They contain no code and no file names.
+
+| Metric | Labels besides `project` |
+|---|---|
+| `ilves_findings` | `severity` |
+| `ilves_algorithm_findings` | `algorithm`, `purpose`, `severity` |
+| `ilves_not_checked`, `ilves_files_scanned` | |
+| `ilves_grade` | `grade` |
+| `ilves_other_crypto`, with `--all-crypto` | `algorithm`, `weak` |
+| `ilves_info` | `version` |
+
+[`examples/grafana/ilves-dashboard.json`](../examples/grafana/ilves-dashboard.json) is an example dashboard to import. We have not opened it in a running Grafana yet.
+
 ## SonarQube
 
 SonarQube can import SARIF files with `sonar.sarifReportPaths=ilves.sarif`. We have not tested this yet.

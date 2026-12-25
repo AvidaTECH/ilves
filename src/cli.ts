@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { stat, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
 import { gradeOf } from './grade.ts';
+import { projectName, toMetrics } from './metrics.ts';
 import { readRecipe, recipeNames } from './recipes.ts';
 import { toJson, toSarif, toText, type Report } from './report.ts';
 import { scan } from './scan.ts';
@@ -19,6 +21,7 @@ Options:
   --json <file>          Write a JSON report
   --sarif <file>         Write a SARIF report for code scanning tools
   --cbom <file>          Write a CycloneDX 1.6 list of the algorithms found
+  --metrics <file>       Write totals for Prometheus and Grafana
   --fail-on <severity>   Exit with code 1 at this severity or higher: high, medium, low
   --all                  Show every finding in the terminal
   --all-crypto           Also list crypto that is not quantum-vulnerable, such as AES and MD5
@@ -39,6 +42,7 @@ async function main(): Promise<number> {
       json: { type: 'string' },
       sarif: { type: 'string' },
       cbom: { type: 'string' },
+      metrics: { type: 'string' },
       'fail-on': { type: 'string' },
       all: { type: 'boolean', default: false },
       'all-crypto': { type: 'boolean', default: false },
@@ -67,6 +71,7 @@ async function main(): Promise<number> {
   if (values.json) await writeFile(values.json, toJson(report));
   if (values.sarif) await writeFile(values.sarif, toSarif(report));
   if (values.cbom) await writeFile(values.cbom, toCbom(report));
+  if (values.metrics) await writeFile(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
   process.stdout.write(toText(report, values.all));
 
   if (failOn === undefined) return 0;
