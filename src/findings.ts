@@ -44,21 +44,33 @@ const FIXES: Record<Purpose, string> = {
   unknown: 'Find out what the key is for. For encryption or key exchange, plan for ML-KEM (FIPS 203). For signatures, plan for ML-DSA (FIPS 204).',
 };
 
+/** Advice for keys in AWS KMS. Every option is named in the AWS KMS Developer Guide, "Post-quantum keys in AWS KMS" and "Key spec reference". */
+const KMS_KEM = 'create a key with key spec ML_KEM_768 or ML_KEM_1024 and usage ENCAPSULATE_DECAPSULATE to agree on a shared secret, and encrypt the data with AES-256.';
+const KMS_DSA = 'create a key with key spec ML_DSA_44, ML_DSA_65 or ML_DSA_87 and sign with ML_DSA_SHAKE_256. Everyone who verifies must support ML-DSA.';
+const KMS_NEW_KEY = ' The key spec of an existing KMS key cannot be changed, so this needs a new key.';
+const KMS_FIXES: Record<Purpose, string> = {
+  encryption: 'If only callers of AWS KMS decrypt the data, use a symmetric key (SYMMETRIC_DEFAULT). If others send you secrets, ' + KMS_KEM + KMS_NEW_KEY,
+  'key-exchange': 'No drop-in replacement. In AWS KMS, ' + KMS_KEM + KMS_NEW_KEY,
+  signature: 'In AWS KMS, ' + KMS_DSA + KMS_NEW_KEY,
+  unknown: 'Find out what the key is for. For signatures in AWS KMS, ' + KMS_DSA + ' For key exchange, ' + KMS_KEM + KMS_NEW_KEY,
+};
+
 function severityOf(detection: Detection): Severity {
   if (detection.purpose === 'key-exchange' && detection.nearPostQuantum) return 'low';
   return detection.purpose === 'encryption' || detection.purpose === 'key-exchange' ? 'high' : 'medium';
 }
 
 export function toFinding(detection: Detection & { inTests: boolean }): Finding {
-  const { family, purpose } = detection;
+  const { family, purpose, service } = detection;
   const severity = severityOf(detection);
   const hybridNote = severity === 'low' ? ' This file also uses a post-quantum algorithm, so this may be one half of a hybrid, which is fine. Please check.' : '';
   return {
     ...detection,
-    ruleId: 'ILVES-' + family.toUpperCase() + '-' + (purpose === 'unknown' ? 'KEY' : purpose.toUpperCase()),
+    ruleId: 'ILVES-' + (service ? service.replace(' ', '') + '-' : '') + family.toUpperCase() + '-' + (purpose === 'unknown' ? 'KEY' : purpose.toUpperCase()),
     severity,
-    explanation: FAMILY_NAMES[family] + ' ' + EXPLANATIONS[purpose] + hybridNote,
-    fix: FIXES[purpose],
-    recipes: recipesFor(detection.file, purpose),
+    explanation: (service ? service + ': ' : '') + FAMILY_NAMES[family] + ' ' + EXPLANATIONS[purpose] + hybridNote,
+    fix: service ? KMS_FIXES[purpose] : FIXES[purpose],
+    // The code examples make their own keys, which does not help with a key inside a cloud service.
+    recipes: service ? [] : recipesFor(detection.file, purpose),
   };
 }
