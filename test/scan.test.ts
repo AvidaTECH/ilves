@@ -71,7 +71,7 @@ test('follows a name passed through a constructor', async () => {
 });
 
 test('ignores classes that only share a name with a crypto class', async () => {
-  assert.deepEqual(await found({ 'A.java': 'class A { void m() { new RSAEngine(); Signature.getInstance("SHA256withRSA"); } }', 'B.cs': 'class B { void M() { var r = RSA.Create(); } }' }), []);
+  assert.deepEqual(await found({ 'A.java': 'class A { void m() { new RSAEngine(); new RSASSASigner(null); new ECKeyGenerator(null); Signature.getInstance("SHA256withRSA"); } }', 'B.cs': 'class B { void M() { var r = RSA.Create(); } }' }), []);
 });
 
 test('lists calls with an unknown algorithm instead of guessing', async () => {
@@ -91,6 +91,13 @@ test('marks test code and leaves it out of the grade', async () => {
   assert.equal(findings[0]?.inTests, true);
   assert.equal(gradeOf(findings, result.filesScanned), 'A');
   assert.equal(gradeOf([], 0), null);
+});
+
+test('skips build output but not packages with the same name', async () => {
+  const code = 'import javax.crypto.*; class A { void m() throws Exception { Cipher.getInstance("RSA"); } }';
+  const paths = ['out/A.java', 'app/build/A.java', 'app/src/main/java/shop/adapter/out/A.java', 'app/src/shop/build/A.java', 'src/App/obj/A.java', 'app/src/main/java/shop/bin/A.java'];
+  const result = await scan(project(Object.fromEntries(paths.map((path) => [path, code]))));
+  assert.deepEqual(result.detections.map((d) => d.file).sort(), ['app/src/main/java/shop/adapter/out/A.java', 'app/src/main/java/shop/bin/A.java', 'app/src/shop/build/A.java']);
 });
 
 test('does not follow symbolic links or read huge files', async () => {

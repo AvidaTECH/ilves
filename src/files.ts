@@ -5,7 +5,16 @@ import type { LanguageId } from './model.ts';
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.cs': 'csharp' };
-const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules', 'target', 'build', 'bin', 'obj', 'out', 'dist']);
+const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules']);
+const OUTPUT_FOLDERS = new Set(['target', 'build', 'bin', 'obj', 'out', 'dist']);
+
+/** Build output is skipped, but 'src/main/java/shop/adapter/out' is a package. .NET puts bin and obj below src, so those need a stricter test. */
+function isSkipped(folder: string, name: string): boolean {
+  if (SKIPPED_FOLDERS.has(name)) return true;
+  if (!OUTPUT_FOLDERS.has(name)) return false;
+  const parents = folder.split('/');
+  return !parents.some((parent) => parent === 'java' || parent === 'kotlin' || (parent === 'src' && name !== 'bin' && name !== 'obj'));
+}
 
 export interface FoundFile {
   /** Path from the scan root, always with forward slashes. */
@@ -34,7 +43,7 @@ export async function findFiles(root: string): Promise<{ files: FoundFile[]; ski
     for (const entry of entries) {
       const path = folder ? folder + '/' + entry.name : entry.name;
       if (entry.isDirectory()) {
-        if (!SKIPPED_FOLDERS.has(entry.name)) pending.push(path);
+        if (!isSkipped(folder, entry.name)) pending.push(path);
         continue;
       }
       const language = EXTENSIONS[entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase()];

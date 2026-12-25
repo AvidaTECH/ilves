@@ -1,6 +1,6 @@
 import { classifyName, type Family, type NameKind, type Purpose } from './algorithms.ts';
 import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
-import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, JWT_CONSTANTS, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -135,6 +135,12 @@ class Project {
     const fixed = call.kind === 'new' ? CONSTRUCTORS[file.platform].get(type.toLowerCase()) : STATIC_CALLS[file.platform].get(api);
     if (fixed && this.isFrom(file, call.path, fixed.packages)) {
       this.report(file, call.line, fixed, fixed.family, api, 'high', null);
+      return;
+    }
+    if (api === 'new OctetKeyPairGenerator') {
+      const arg = call.args[0];
+      const curve = arg?.k === 'ref' ? CURVE_KEYS.get(arg.path.at(-1) ?? '') : undefined;
+      if (curve && this.isFrom(file, call.path, curve.packages)) this.report(file, call.line, curve, curve.family, api, 'high', null);
       return;
     }
     if (file.platform !== 'dotnet') return;

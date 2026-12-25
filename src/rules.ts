@@ -19,6 +19,7 @@ export interface FixedApi {
 
 const JCA = ['java.security', 'javax.crypto'];
 const BC_JAVA = ['org.bouncycastle'];
+const NIMBUS = ['com.nimbusds.jose'];
 const BC_NET = ['Org.BouncyCastle'];
 const NET = ['System.Security.Cryptography'];
 
@@ -82,7 +83,25 @@ const BOUNCY_CASTLE: [string, Family, Purpose][] = [
 
 /** Constructors, keyed by lower-case type name. */
 export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
-  jvm: table(BC_JAVA, BOUNCY_CASTLE),
+  jvm: new Map([
+    ...table(BC_JAVA, BOUNCY_CASTLE),
+    // Checked against the Nimbus JOSE + JWT 10.10 documentation.
+    ...table(NIMBUS, [
+      ['rsakeygenerator', 'RSA', 'unknown'],
+      ['rsassasigner rsassaverifier', 'RSA', 'signature'],
+      ['rsaencrypter rsadecrypter', 'RSA', 'encryption'],
+      ['eckeygenerator', 'EC', 'unknown'],
+      ['ecdsaverifier', 'ECDSA', 'signature'],
+      ['ed25519verifier', 'EdDSA', 'signature'],
+      ['ecdhencrypter ecdhdecrypter ecdh1puencrypter ecdh1pudecrypter', 'ECDH', 'key-exchange'],
+      ['x25519encrypter x25519decrypter ecdh1pux25519encrypter ecdh1pux25519decrypter', 'XDH', 'key-exchange'],
+    ]),
+    // Both libraries have classes with these names.
+    ...table([...BC_JAVA, ...NIMBUS], [
+      ['ecdsasigner', 'ECDSA', 'signature'],
+      ['ed25519signer', 'EdDSA', 'signature'],
+    ]),
+  ]),
   dotnet: new Map([
     ...table(BC_NET, BOUNCY_CASTLE),
     ...table(NET, [
@@ -94,6 +113,12 @@ export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
     ]),
   ]),
 };
+
+/** The Nimbus OctetKeyPairGenerator makes signing or key exchange keys, depending on the curve it is given. */
+export const CURVE_KEYS = table(NIMBUS, [
+  ['Ed25519 Ed448', 'EdDSA', 'signature'],
+  ['X25519 X448', 'XDH', 'key-exchange'],
+]);
 
 /** Static calls, keyed by 'Type.Member'. */
 export const STATIC_CALLS: Record<Platform, Map<string, FixedApi>> = {

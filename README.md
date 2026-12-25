@@ -105,7 +105,6 @@ The grade is a summary of what Ilves found in code, not a security certification
 
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
-- Does not know the key and signer classes of Nimbus JOSE yet, only its algorithm names.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 
 ## Planned
