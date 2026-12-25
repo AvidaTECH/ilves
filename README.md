@@ -15,9 +15,9 @@
 </div>
 
 > [!NOTE]
-> **Early development.** Ilves is not published as a package yet. Expect missing findings and changes.
+> **Early version.** Expect missing findings and changes.
 
-RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
+Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
 
 - **Shows the fix.** Complete Java and .NET programs for ML-KEM and ML-DSA, not only a warning.
 - **Follows your code.** Finds algorithms passed through constants, helper methods and constructors in other files.
@@ -29,12 +29,10 @@ RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough qu
 You need [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```sh
-git clone https://github.com/AvidaTECH/ilves && cd ilves
-npm ci --ignore-scripts && npm run build
-node dist/cli.js scan examples/shop
+npx ilves scan .
 ```
 
-Result, with the long fix texts shortened:
+Result for the small project in [`examples/shop`](examples/shop), with the long fix texts shortened:
 
 ```text
 Quantum readiness: D
@@ -53,7 +51,7 @@ MEDIUM (1)
   Code examples: ilves recipe java-sign, ilves recipe java-sign-bouncycastle
 ```
 
-To scan your own project, replace `examples/shop` with its folder or an `https` repository URL. The network is used only to clone a URL you pass in.
+Instead of `.` you can use another folder or an `https` repository URL. The scan uses the network only to clone a URL you pass in.
 
 ## Options
 
@@ -81,7 +79,7 @@ Test code is counted separately. MD5, SHA-1 and AES are not reported, because th
 ## Fix examples
 
 ```sh
-node dist/cli.js recipe java-encrypt
+npx ilves recipe java-encrypt
 ```
 
 | Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle |
@@ -109,7 +107,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 
 ## Planned
 
-A published package and detection of cloud key services.
+Detection of cloud key services.
 
 ## Licence
 

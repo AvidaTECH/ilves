@@ -1,8 +1,27 @@
 {
   "name": "ilves",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Find quantum-vulnerable cryptography in Java, Kotlin and .NET code and see how to fix it",
+  "keywords": [
+    "post-quantum",
+    "post-quantum-cryptography",
+    "pqc",
+    "quantum-safe",
+    "cryptography",
+    "scanner",
+    "cbom",
+    "sarif",
+    "java",
+    "kotlin",
+    "dotnet"
+  ],
+  "homepage": "https://github.com/AvidaTECH/ilves#readme",
+  "bugs": "https://github.com/AvidaTECH/ilves/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AvidaTECH/ilves.git"
+  },
+  "author": "Avida TECH OÜ",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -19,6 +38,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-grammars.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
