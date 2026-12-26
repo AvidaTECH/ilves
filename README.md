@@ -4,7 +4,7 @@
     <img src="assets/ilves-icon-black.svg" alt="Ilves lynx icon" width="128">
   </picture>
   <h1>Ilves</h1>
-  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin and C# code, and see how to replace it.</strong></p>
+  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin and C# code, and get tested code to replace it.</strong></p>
   <p>
     <a href="#quick-start">Quick start</a> ·
     <a href="#fix-examples">Fix examples</a> ·
@@ -15,12 +15,14 @@
   </p>
 </div>
 
+<p align="center"><img src="assets/demo.gif" alt="Ilves scans a small Java shop, gives it grade D for two RSA findings, and prints tested ML-DSA code that replaces the RSA signature" width="800"></p>
+
 > [!NOTE]
-> **Early version.** Expect missing findings and changes.
+> **Early version.** Expect missing findings and changes. Your feedback is welcome: [open an issue](https://github.com/AvidaTECH/ilves/issues) and tell us what Ilves missed or got wrong.
 
 Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
 
-- **Shows the fix.** Complete Java and .NET programs for ML-KEM and ML-DSA, not only a warning.
+- **Gives you tested replacement code.** Complete Java and .NET programs for ML-KEM and ML-DSA. Each one is compiled and run on every pull request.
 - **Follows your code.** Finds algorithms passed through constants, helper methods and constructors in other files.
 - **Stays private.** No account and no telemetry. Your code stays on your machine and is never built or run.
 - **Fits your pipeline.** One command, clear exit codes, and SARIF, CycloneDX and JSON reports.
