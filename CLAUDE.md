@@ -1,13 +1,13 @@
 # Ilves
 
-Command line scanner that finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeScript source code. TypeScript, Node.js 22.18 or newer.
+Command line scanner that finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript, TypeScript and Go source code. TypeScript, Node.js 22.18 or newer.
 
 ## Commands
 
 - `npm ci --ignore-scripts`: install
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all four before you say the work is done
 - `node src/cli.ts scan <folder>`: run from source
-- `bash recipes/check-java.sh`: compile and run the Java fix examples. `bash recipes/check-node.sh` runs the Node.js ones. For .NET, see `.github/workflows/recipes.yml`
+- `bash recipes/check-java.sh`: compile and run the Java fix examples. `bash recipes/check-node.sh` runs the Node.js ones and `bash recipes/check-go.sh` the Go ones. For .NET, see `.github/workflows/recipes.yml`
 
 ## Architecture
 
@@ -15,7 +15,7 @@ Command line scanner that finds quantum-vulnerable cryptography in Java, Kotlin,
 - `src/languages/` has one adapter per language. Each turns a syntax tree into the shared model in `src/model.ts`.
 - `src/engine.ts` resolves names, constants and helper methods across files and finds the calls. It works on the shared model, not on syntax trees.
 - `src/rules.ts` holds the crypto APIs as data. `src/algorithms.ts` reads algorithm names.
-- `src/script-rules.ts` has the crypto APIs of JavaScript and TypeScript, which are matched by their full name.
+- `src/script-rules.ts` has the crypto APIs of JavaScript and TypeScript, which are matched by their full name. `src/go-rules.ts` has the ones of Go.
 - `src/read.ts` reads files in threads (`src/worker.ts`) and survives files that crash or hang.
 - `src/inventory.ts` holds the rules for `--all-crypto`. They must never change findings or the grade.
 - `src/findings.ts`, `src/grade.ts`, `src/report.ts`, `src/gitlab.ts` and `src/cbom.ts` make the results and reports.

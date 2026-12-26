@@ -55,6 +55,7 @@ export const NAMED_APIS: Record<Platform, NamedApi[]> = {
     ...AZURE_TYPES.map((type): NamedApi => ({ type, member: 'new', packages: AZURE_NET, arg: 0, kind: 'azure' })),
   ],
   node: [],
+  go: [],
 };
 
 /** Types that hand out crypto objects. A helper that returns one of these and takes a name is treated as a wrapper. */
@@ -62,6 +63,7 @@ export const RETURNED_KIND: Record<Platform, Record<string, NameKind>> = {
   jvm: { KeyPairGenerator: 'key', KeyFactory: 'key', Signature: 'signature', Cipher: 'cipher', KeyAgreement: 'agreement' },
   dotnet: { ISigner: 'signature', IBasicAgreement: 'agreement', IAsymmetricCipherKeyPairGenerator: 'key' },
   node: {},
+  go: {},
 };
 
 /** Android constants that stand for algorithm names, as documented for android.security.keystore.KeyProperties. */
@@ -136,6 +138,7 @@ export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
     ...table(AZURE_NET, AZURE_KEYS, 'Azure Key Vault'),
   ]),
   node: new Map(),
+  go: new Map(),
 };
 
 /** The Nimbus OctetKeyPairGenerator makes signing or key exchange keys, depending on the curve it is given. */
@@ -187,6 +190,7 @@ export const STATIC_CALLS: Record<Platform, Map<string, FixedApi>> = {
     ),
   ]),
   node: new Map(),
+  go: new Map(),
 };
 
 /** .NET methods that return a key from a certificate or from Azure Key Vault, keyed by method name. */
@@ -231,6 +235,7 @@ export const JWT_CONSTANTS: Record<Platform, ConstantRule[]> = {
     { holder: 'JweAlgorithm', packages: ['Jose'] },
   ],
   node: [],
+  go: [],
 };
 
 /** AWS KMS for Java (version 2 and 1) and .NET. */

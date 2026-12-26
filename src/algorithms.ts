@@ -16,7 +16,7 @@ export interface Algorithm {
 export type Service = 'AWS KMS' | 'Azure Key Vault' | 'Google Cloud KMS';
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google' | 'webcrypto' | 'cose';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google' | 'webcrypto' | 'cose' | 'ssh';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -78,6 +78,17 @@ const COSE_NUMBERS: [RegExp, Family, Purpose][] = [
   [/^-(37|38|39|257|258|259|65535)$/, 'RSA', 'signature'],
 ];
 
+/** Names in the SSH protocol, from RFC 4253, 5656, 8332, 8709 and 8731. */
+const SSH_NAMES: [RegExp, Family, Purpose][] = [
+  [/^diffie-hellman-group/, 'DH', 'key-exchange'],
+  [/^ecdh-sha2-/, 'ECDH', 'key-exchange'],
+  [/^curve(25519|448)-/, 'XDH', 'key-exchange'],
+  [/^(ssh-rsa|rsa-sha2-)/, 'RSA', 'signature'],
+  [/^(sk-)?ecdsa-sha2-/, 'ECDSA', 'signature'],
+  [/^(sk-)?ssh-ed(25519|448)/, 'EdDSA', 'signature'],
+  [/^ssh-dss/, 'DSA', 'signature'],
+];
+
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
 export function classifyName(name: string, kind: NameKind): Algorithm | null {
   if (POST_QUANTUM_NAME.test(name)) return null;
@@ -106,7 +117,12 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
       return null;
     }
     case 'kem':
-      return /^DHKEM/i.test(name) ? found('ECDH', 'key-exchange') : null;
+      if (/^HPKE_KEM_X/i.test(name)) return found('XDH', 'key-exchange');
+      return /^(DHKEM|HPKE_KEM_P)/i.test(name) ? found('ECDH', 'key-exchange') : null;
+    case 'ssh': {
+      const match = SSH_NAMES.find(([pattern]) => pattern.test(name));
+      return match ? found(match[1], match[2]) : null;
+    }
     case 'key': {
       const match = KEY_NAMES.find(([pattern]) => pattern.test(name));
       return match ? found(match[1], match[2]) : null;

@@ -1,6 +1,8 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
-import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
-import type { Call, EnumConstant, Expr, Method, Param, SourceFile, Variable } from './model.ts';
+import { GO_KEY_ARGUMENTS, GO_NAMED, GO_SETTINGS, GO_TYPES, GO_UNKNOWN, goConstant, goCreated, goFixed, goKey, isGoCryptoConstant, splitApi } from './go-rules.ts';
+import { isTestPath } from './files.ts';
+import { classifyGoCall, classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
+import type { Call, EnumConstant, Expr, Method, Param, Ref, SourceFile, Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
 
@@ -129,6 +131,8 @@ class Project {
   private readonly allCrypto: boolean;
   private readonly failed = new Set<string>();
   private steps = 0;
+  /** Types of Go variables that are already known. */
+  private readonly goVariables = new Map<Variable, string[]>();
   private readonly otherUses = new Map<string, OtherUse>();
   private readonly otherUnresolved = new Map<string, Unresolved>();
   private readonly wrappers = new Map<string, Wrapper>();
@@ -208,7 +212,7 @@ class Project {
     for (const { place, wrapper } of this.passedIn) if (!isReached(wrapper)) this.unresolved.set(place.file + ':' + place.line, place);
     // Settings come last, because a call that receives them may already be reported.
     for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkProperty(file, item));
-    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
+    for (const file of this.files) if (file.platform === 'node' || file.platform === 'go') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
     return {
       detections: [...this.detections.values()].sort(byPlace),
@@ -252,6 +256,10 @@ class Project {
   private checkCall(file: SourceFile, call: Call): void {
     if (file.platform === 'node') {
       this.checkScriptCall(file, call);
+      return;
+    }
+    if (file.platform === 'go') {
+      this.checkGoCall(file, call);
       return;
     }
     const type = call.kind === 'new' ? (call.path.at(-1) ?? '') : (call.path.at(-2) ?? '');
@@ -447,6 +455,10 @@ class Project {
   }
 
   private checkConstants(file: SourceFile): void {
+    if (file.platform === 'go') {
+      this.checkGoNames(file);
+      return;
+    }
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
       const holder = ref.path.at(-2) ?? '';
@@ -483,6 +495,7 @@ class Project {
   }
 
   private targets(file: SourceFile, call: Call, wrapper: Wrapper): boolean {
+    if (file.platform === 'go') return this.goApis(call.path, { file, cls: call.cls, method: call.method }).includes(wrapper.cls + '.' + wrapper.name);
     if (call.kind === 'new') return call.path.at(-1) === wrapper.cls;
     const receiver = call.path.slice(0, -1).filter((part) => !SINGLETON.has(part));
     if (receiver.length === 0 || (receiver.length === 1 && receiver[0] === 'this') || wrapper.extension) {
@@ -511,7 +524,7 @@ class Project {
     for (const { method, index, prop } of passOn ? resolved.params : []) {
       const wrapper = this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, prop, kind, api, extension: method.extension, guessed: guessed || optional });
       if (through) through.outer = [...(through.outer ?? []), wrapper];
-      else if (file.platform === 'node' && !guessed && !optional && (kind === 'jwt' || !OTHER_KINDS.has(kind))) this.passedIn.push({ place: { file: file.path, line: call.line, api }, wrapper });
+      else if ((file.platform === 'node' || file.platform === 'go') && !guessed && !optional && (kind === 'jwt' || !OTHER_KINDS.has(kind))) this.passedIn.push({ place: { file: file.path, line: call.line, api }, wrapper });
       const fallback = method.params[index]?.fallback;
       const owner = fallback && this.methods.get(method.cls + '.' + method.name)?.find((known) => known.method === method);
       if (owner && !prop) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
@@ -654,6 +667,7 @@ class Project {
           const found = this.findVariable(context, name) ?? this.findStaticImport(context.file, name);
           return found ? this.resolveVariable(found, depth) : none;
         }
+        if (context.file.platform === 'go') return this.resolveGoField(expr, path, context, depth);
         const constant = this.resolveEnum(path, context, depth);
         if (constant) return constant;
         const owner = path.at(-2) ?? '';
@@ -671,6 +685,7 @@ class Project {
         return this.resolveProperty(expr, context, depth);
       case 'call': {
         if (expr.created) return none;
+        if (context.file.platform === 'go') return this.resolveGoCall(expr.path, context, depth);
         const path = this.withDefaultName(expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path);
         const constant = path.length > 1 ? this.resolveEnum(path, context, depth) : null;
         if (constant) return constant;
@@ -790,6 +805,200 @@ class Project {
     return merge(found.variable.values.map((value) => this.resolve(value.expr, { file, cls, method: value.method ?? method }, depth + 1)));
   }
 
+  /** Go paths start with the import path of a package, with the name of a variable, or with '=' and a type. '()' stands for a call. */
+  private checkGoCall(file: SourceFile, call: Call): void {
+    const [head = '', member = '', type = ''] = call.path;
+    if (head === '{}') {
+      const setting = GO_SETTINGS.find((rule) => rule.type.test(type) && rule.name.test(member));
+      if (setting && call.args[0]) this.checkName(file, call, call.args[0], setting.kind, setting.api + ' ' + member, 'high', true);
+      return;
+    }
+    if (call.kind === 'new') {
+      const created = call.args.length > 0 ? goCreated(head) : null;
+      if (created) this.report(file, call.line, created, created.family, head, 'high', null);
+      return;
+    }
+    this.steps = 0;
+    const context = { file, cls: call.cls, method: call.method };
+    const apis = this.goApis(call.path, context).map((api) => ({ api, ...splitApi(api) }));
+    let known = false;
+    // The functions of a package are found by checkGoNames, also when they are only passed on.
+    for (const { api, name } of apis) {
+      const fixed = name.includes('.') ? goFixed(api) : null;
+      if (fixed) this.report(file, call.line, fixed, fixed.family, api, 'high', null);
+      // The type is known, so the call does something else, or uses a key such as ML-DSA.
+      if (fixed || goKey(api.slice(0, api.lastIndexOf('.'))) !== undefined) known = true;
+    }
+    if (known) return;
+    for (const { api, pkg, name } of apis) {
+      const plain = pkg + '.' + name;
+      const place = { file: file.path, line: call.line, api: plain };
+      const byKey = GO_KEY_ARGUMENTS.find((rule) => rule.api.test(plain));
+      const key = byKey && call.args[byKey.arg];
+      if (byKey && key) {
+        const families = [...new Set(this.goExprTypes(key, context, 0).map(goKey))].filter((family) => family !== undefined);
+        for (const family of families) {
+          if (!family) continue;
+          const purpose = byKey.purpose === 'unknown' && family !== 'RSA' ? (family === 'ECDH' || family === 'XDH' ? 'key-exchange' : 'signature') : byKey.purpose;
+          this.report(file, call.line, { family, purpose }, family, api, 'high', null);
+        }
+        if (families.length === 0 && !byKey.quiet) this.unresolved.set(file.path + ':' + call.line, place);
+        return;
+      }
+      const rule = GO_NAMED.find((item) => item.api.test(plain));
+      const arg = rule && call.args[rule.arg];
+      if (rule && arg) {
+        this.checkName(file, call, arg, rule.kind, api, 'high');
+        return;
+      }
+      if (GO_UNKNOWN.test(plain)) this.unresolved.set(file.path + ':' + call.line, place);
+    }
+  }
+
+  /** Functions and constants of packages, such as rsa.GenerateKey and jwt.SigningMethodRS256. */
+  private checkGoNames(file: SourceFile): void {
+    const seen = new Set<string>();
+    const isRepeated = ({ list }: Ref, { family, purpose }: Pick<FixedApi, 'family' | 'purpose'>): boolean => {
+      const key = [list, family, purpose].join('|');
+      const repeated = list !== undefined && seen.has(key);
+      seen.add(key);
+      return repeated;
+    };
+    for (const ref of file.refs) {
+      const [head = '', name = ''] = ref.path;
+      if (ref.compared || !file.imports.includes(head)) continue;
+      const api = head + '.' + name;
+      const found = goFixed(api) ?? goConstant(api);
+      if (this.allCrypto) this.listOther(file, ref.line, isGoCryptoConstant(api) ? classifyOtherConstant(name.replace(/^SigningMethod|^\w+Algorithm(?=[A-Z]{2})/, '')) : classifyGoCall(splitApi(api).pkg, name), name, api, null);
+      if (!found || isRepeated(ref, found)) continue;
+      // 'ecdsa.GenerateKey(elliptic.P256(), rand.Reader)' is one finding.
+      if (head === 'crypto/elliptic' && ['ECDSA|signature', 'EC|unknown', 'ECDH|key-exchange'].some((key) => this.detections.has([file.path, ref.within ?? ref.line, key].join('|')))) continue;
+      this.report(file, ref.line, found, goFixed(api) ? found.family : name, api, 'high', null);
+    }
+  }
+
+  /** What a call can mean: 'crypto/rsa.GenerateKey', or 'crypto/rsa.PrivateKey.Sign' for a method of a key. */
+  private goApis(path: string[], context: Context, depth = 0): string[] {
+    const [head = '', ...rest] = path;
+    const member = rest.at(-1);
+    if (member === undefined) return [];
+    if (rest.length === 1 && isGoPackage(head, context.file)) return [head + '.' + member];
+    return [...new Set(this.goTypes(path.slice(0, -1), context, depth).flatMap((type) => this.lineage(type)).map((type) => type + '.' + member))];
+  }
+
+  /** The possible types of a value, such as 'crypto/rsa.PrivateKey'. Pointers and lists have the type of what they hold. */
+  private goTypes(path: string[], context: Context, depth: number): string[] {
+    if (depth > MAX_DEPTH || ++this.steps > MAX_STEPS) return [];
+    const [head = '', first = ''] = path;
+    const inPackage = isGoPackage(head, context.file);
+    let types: string[];
+    let next = 1;
+    if (head.startsWith('=')) types = [head.slice(1)];
+    else if (inPackage) {
+      const called = path[2] === '()';
+      types = called ? this.goResults(head + '.' + first, 0, depth) : this.goFieldTypes(head, first, depth, context.file);
+      next = called ? 3 : 2;
+    } else {
+      const found = this.findVariable(context, head);
+      types = found ? this.goVariableTypes(found, depth) : [];
+    }
+    for (; next < path.length; next++) {
+      const name = path[next] ?? '';
+      const called = path[next + 1] === '()';
+      types = [...new Set(types.flatMap((type) => this.lineage(type)).flatMap((type) => (called ? this.goResults(type + '.' + name, 0, depth) : this.goFieldTypes(type, name, depth, context.file))))];
+      if (called) next++;
+    }
+    return types;
+  }
+
+  private goVariableTypes({ variable, context }: { variable: Variable; context: Context }, depth: number): string[] {
+    const { type } = variable;
+    const cached = this.goVariables.get(variable);
+    if (cached) return cached;
+    const declared = type ? [type] : [];
+    if (this.isGoType(type)) return declared;
+    // A variable can get its value from itself, as in 'key = key.next()'.
+    this.goVariables.set(variable, declared);
+    const types = [...new Set([...declared, ...variable.values.slice(0, MAX_VALUES).flatMap((value) => this.goExprTypes(value.expr, { ...context, method: value.method ?? context.method }, depth + 1))])];
+    // Far from the start, the limits may have cut something off.
+    if (depth <= MAX_DEPTH / 2 && this.steps <= MAX_STEPS) this.goVariables.set(variable, types);
+    else this.goVariables.delete(variable);
+    return types;
+  }
+
+  /** False for an interface, where the values say more. */
+  private isGoType(type: string): boolean {
+    return goKey(type) !== undefined || this.parents.has(type) || (this.fieldsByClass.has(type) && this.isProjectType(type));
+  }
+
+  /** Fields of a type from another module, such as x509.Certificate, say nothing about other values of that type. */
+  private isProjectType(cls: string): boolean {
+    return this.topLevelFiles.has(cls) || this.topLevelFiles.has(cls.slice(0, cls.lastIndexOf('.')));
+  }
+
+  private goFieldTypes(cls: string, name: string, depth: number, from: SourceFile): string[] {
+    const { pkg, name: type } = splitApi(cls + '.');
+    const known = GO_TYPES.get(pkg + '.' + type + name);
+    return known ? [known] : this.goFields(cls, name, from).flatMap((found) => this.goVariableTypes(found, depth));
+  }
+
+  /** The type of one result of a function or method. A conversion such as ed25519.PrivateKey(data) looks like a call too. */
+  private goResults(api: string, index: number, depth: number): string[] {
+    const { pkg, name } = splitApi(api);
+    const known = GO_TYPES.get(pkg + '.' + name)?.split(',')[index];
+    if (known) return [known];
+    if (this.isGoType(api)) return index === 0 ? [api] : [];
+    return (this.methods.get(api) ?? []).flatMap(({ file, method }) => {
+      const type = method.returns.split(',')[index] ?? '';
+      const results = index === 0 && !this.isGoType(type) ? method.results.flatMap((result) => this.goExprTypes(result, { file, cls: method.cls, method }, depth + 1)) : [];
+      return [...(type ? [type] : []), ...results];
+    });
+  }
+
+  private goExprTypes(expr: Expr, context: Context, depth: number): string[] {
+    if (depth > MAX_DEPTH || ++this.steps > MAX_STEPS) return [];
+    switch (expr.k) {
+      case 'ref':
+        return this.goTypes(expr.path, context, depth + 1);
+      case 'call':
+        return expr.created ? [expr.path.join('.')] : this.goTypes([...expr.path, '()'], context, depth + 1);
+      case 'object':
+        return expr.type ? [expr.type] : [];
+      case 'alt':
+        return expr.options.flatMap((option) => this.goExprTypes(option, context, depth + 1));
+      case 'prop': {
+        const index = /^#(\d+)$/.exec(expr.name)?.[1];
+        if (index === undefined) return this.goExprTypes(expr.of, context, depth + 1);
+        return expr.of.k === 'call' && !expr.of.created ? this.goApis(expr.of.path, context, depth + 1).flatMap((api) => this.goResults(api, Number(index), depth + 1)) : [];
+      }
+      default:
+        return [];
+    }
+  }
+
+  /** Values of a field can be set in several files. The class is a full import path, so there is only one with this name. Values from tests count in tests only. */
+  private goFields(cls: string, name: string, from: SourceFile): { variable: Variable; context: Context }[] {
+    if (!this.isProjectType(cls)) return [];
+    return (this.fieldsByClass.get(cls) ?? []).flatMap(({ file, fields }) => {
+      if (isTestPath(file.path) && !isTestPath(from.path)) return [];
+      const variable = fields.get(name);
+      return variable ? [{ variable, context: { file, cls, method: null } }] : [];
+    });
+  }
+
+  private resolveGoField(expr: Expr, path: string[], context: Context, depth: number): Resolved {
+    const [head = ''] = path;
+    const owners = path.length === 2 && isGoPackage(head, context.file) ? [head] : this.goTypes(path.slice(0, -1), context, depth + 1).flatMap((type) => this.lineage(type));
+    const found = merge([...new Set(owners)].flatMap((cls) => this.goFields(cls, path.at(-1) ?? '', context.file)).map((field) => this.resolveVariable(field, depth)));
+    return found.values.length + found.params.length > 0 ? found : this.resolveProperty(expr, context, depth);
+  }
+
+  private resolveGoCall(path: string[], context: Context, depth: number): Resolved {
+    const results = this.goApis(path, context, depth + 1).flatMap((api) => this.methods.get(api) ?? []).flatMap(({ file, method }) => method.results.map((result) => this.resolve(result, { file, cls: method.cls, method }, depth + 1)));
+    // A parameter of the helper is not a parameter of its caller.
+    return { values: merge(results).values, params: [] };
+  }
+
   private findStaticImport(file: SourceFile, name: string): { variable: Variable; context: Context } | null {
     for (const imported of file.imports) {
       const parts = imported.split('.');
@@ -804,6 +1013,7 @@ class Project {
 }
 
 const isImported = (file: SourceFile, head: string): boolean => file.imports.includes(head) || file.imports.some((name) => name.startsWith(head + '.'));
+const isGoPackage = (name: string, file: SourceFile): boolean => name === file.namespace || file.imports.includes(name);
 
 /** True when the name is known in a call of this helper, or of a helper around it. */
 function isReached(start: Wrapper): boolean {

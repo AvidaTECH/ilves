@@ -23,6 +23,15 @@ jobs:
         with:
           node-version: 24
       - run: bash recipes/check-node.sh
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache: false
+      - run: bash recipes/check-go.sh
   dotnet:
     # .NET needs OpenSSL 3.5 or newer for ML-KEM and ML-DSA. The Alpine image is used to get a recent version.
     runs-on: ubuntu-latest

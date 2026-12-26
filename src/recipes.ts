@@ -13,12 +13,14 @@ const RECIPES: Record<string, { file: string; language: LanguageId; use: 'encryp
   'dotnet-bouncycastle': { file: 'dotnet/BouncyCastle.cs', language: 'csharp', use: 'encrypt' },
   'node-encrypt': { file: 'node/encrypt.mjs', language: 'javascript', use: 'encrypt' },
   'node-sign': { file: 'node/sign.mjs', language: 'javascript', use: 'sign' },
+  'go-encrypt': { file: 'go/encrypt.go', language: 'go', use: 'encrypt' },
+  'go-sign': { file: 'go/sign.go', language: 'go', use: 'sign' },
 };
 
 export const recipeNames = (): string[] => Object.keys(RECIPES);
 
 export function recipesFor(file: string, purpose: Purpose): string[] {
-  const language: LanguageId = file.toLowerCase().endsWith('.cs') ? 'csharp' : /\.[cm]?[jt]sx?$/i.test(file) ? 'javascript' : 'java';
+  const language: LanguageId = file.toLowerCase().endsWith('.cs') ? 'csharp' : /\.go$/i.test(file) ? 'go' : /\.[cm]?[jt]sx?$/i.test(file) ? 'javascript' : 'java';
   const use = purpose === 'signature' ? 'sign' : 'encrypt';
   return Object.entries(RECIPES)
     .filter(([name, recipe]) => recipe.language === language && (purpose === 'unknown' || recipe.use === use || name === 'dotnet-bouncycastle'))
