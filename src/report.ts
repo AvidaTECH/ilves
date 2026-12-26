@@ -31,7 +31,9 @@ export function toText(report: Report, showAll: boolean): string {
   const lines: string[] = [];
   if (report.grade === null) return 'No Java, Kotlin or C# files found.\n';
   lines.push('Quantum readiness: ' + report.grade, '');
-  lines.push(plural(main.length, 'place') + ' with quantum-vulnerable crypto in ' + plural(report.filesScanned, 'file') + '.');
+  // One line of code can have several findings.
+  const codeLines = new Set(main.map((finding) => finding.file + ':' + finding.line)).size;
+  lines.push(plural(main.length, 'quantum-vulnerable finding') + (main.length > 0 ? ' on ' + plural(codeLines, 'line') : '') + '. ' + plural(report.filesScanned, 'file') + ' scanned.');
   for (const severity of SEVERITIES) {
     const group = main.filter((finding) => finding.severity === severity);
     if (group.length === 0) continue;
@@ -50,7 +52,7 @@ export function toText(report: Report, showAll: boolean): string {
   }
   if (report.otherCrypto) lines.push('', ...otherCryptoText(report.otherCrypto, showAll));
   lines.push('');
-  if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more place') + ', not counted.');
+  if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more finding') + ', not counted.');
   if (report.unresolved.length > 0) lines.push('Not checked: ' + plural(report.unresolved.length, 'crypto call') + ' with an algorithm chosen at run time. See the JSON report.');
   if (report.filesWithSyntaxErrors.length > 0) lines.push('Partly read: ' + plural(report.filesWithSyntaxErrors.length, 'file') + ' with syntax errors.');
   if (report.skipped.length > 0) lines.push('Skipped: ' + plural(report.skipped.length, 'path') + ' too large, too complex or unreadable. See the JSON report.');
@@ -63,10 +65,10 @@ function otherCryptoText({ uses, unresolved }: NonNullable<Report['otherCrypto']
   const lines = ['OTHER CRYPTO (' + main.length + '), not broken by this quantum attack and not part of the grade'];
   for (const family of [...new Set(main.map((use) => use.family))].sort()) {
     const group = main.filter((use) => use.family === family);
-    lines.push('  ' + family.padEnd(10) + ' ' + plural(group.length, 'place') + (group[0]?.weak ? '  weak today' : ''));
+    lines.push('  ' + family.padEnd(10) + ' ' + plural(group.length, 'use') + (group[0]?.weak ? '  weak today' : ''));
     if (showAll) lines.push(...group.map((use) => '    ' + clean(use.file) + ':' + use.line + '  ' + clean(use.algorithm)));
   }
-  if (!showAll && main.length > 0) lines.push('  Use --all to see each place.');
+  if (!showAll && main.length > 0) lines.push('  Use --all to see each use.');
   if (unresolved.length > 0) lines.push('  Not checked: ' + plural(unresolved.length, 'more call') + ' with an algorithm chosen at run time.');
   return lines;
 }

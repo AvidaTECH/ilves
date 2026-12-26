@@ -81,7 +81,7 @@ Middle of 3 runs on an Apple M5. The reports are identical. The other tools were
 ### Read this before quoting the numbers
 
 - **One repo dominates.** milo has 67 of the 86 calls. In the other three, Ilves found 9 of 19.
-- **The answer list is incomplete.** Ilves reported 12 more places. All 12 were read by hand and use real vulnerable crypto, so they are not counted as false alarms. Other tools' extra findings were not all checked.
+- **The answer list is incomplete.** Ilves reported 12 more findings. All 12 were read by hand and use real vulnerable crypto, so they are not counted as false alarms. Other tools' extra findings were not all checked.
 - **The same person wrote Ilves and the answer list.** The list was frozen before any scanner ran on these repos, but an independent check is still needed.
 - **Four repos are a small sample.** Do not turn this into a general accuracy claim.
 
@@ -111,7 +111,7 @@ Run on 26 December 2026. The repos were chosen and the answer list was frozen be
 | The algorithm is only known at run time | 1/11 |
 
 - **One repo dominates.** 89 of the 103 uses are in waltid-identity. Element X has none, and Ilves reported none there.
-- **The answer list had mistakes.** Two entries were inside comments and were removed after the run. Ilves also reported 9 places that were not on the list. All 9 were read by hand and are real.
+- **The answer list had mistakes.** Two entries were inside comments and were removed after the run. Ilves also reported 9 findings that were not on the list. All 9 were read by hand and are real.
 - **The same person wrote Ilves and the answer list**, as above.
 
 After the test, Ilves learned Android's `KeyProperties` constants and how to follow values through properties and extension functions. It now finds 64 of the 67, but that is no longer a fair test. Rules for the Nimbus classes were added later and tested on other repos, see below.

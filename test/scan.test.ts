@@ -185,7 +185,9 @@ test('command line: exit codes and reports', () => {
   run('scan', root, '--cbom', cbom, '--all-crypto');
   assert.deepEqual(JSON.parse(readFileSync(cbom, 'utf8')).components.map((c: { name: string }) => c.name), ['RSA', 'SHA-2']);
   assert.equal(run('scan', root, '--all-crypto', '--fail-on', 'high').status, 0);
-  assert.match(run('scan', root, '--all-crypto').stdout, /SHA-2 +1 place\n/);
+  const text = run('scan', root, '--all-crypto').stdout;
+  assert.match(text, /SHA-2 +1 use\n/);
+  assert.match(text, /^\d+ quantum-vulnerable findings? on \d+ lines?\. \d+ files? scanned\.$/m);
 });
 
 test('a key in AWS KMS gets its own rule and advice', async () => {
