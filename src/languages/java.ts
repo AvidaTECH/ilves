@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, withoutQuotes, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addEnumConstant, addValue, type Call, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, withoutQuotes, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -163,6 +163,17 @@ export function readJava(root: Node, path: string): SourceFile {
         const target = node.childForFieldName('constructor')?.type === 'super' ? superclass.get(scope.cls) : scope.cls;
         if (target) file.calls.push({ kind: 'new', path: [target], args: args.map(toExpr), line: lineOf(node), cls: scope.cls, method: scope.method });
         visitAll(args, scope);
+        return;
+      }
+      case 'enum_constant': {
+        const args = node.childForFieldName('arguments');
+        const values = args ? named(args) : [];
+        // An annotation can stand on the line above the name.
+        const line = lineOf(node.childForFieldName('name') ?? node);
+        const call: Call = { kind: 'new', path: [scope.cls], args: values.map(toExpr), line, cls: scope.cls, method: null };
+        file.calls.push(call);
+        visitAll(values, scope);
+        addEnumConstant(file, node.childForFieldName('name')?.text ?? '', call, () => visitAll(named(node).filter((child) => child.type === 'class_body'), scope));
         return;
       }
       case 'method_invocation':

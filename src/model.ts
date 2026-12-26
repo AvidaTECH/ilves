@@ -48,6 +48,13 @@ export interface Call {
   method: Method | null;
 }
 
+export interface EnumConstant {
+  /** The hidden constructor call, as in RSA("SHA256withRSA"). */
+  call: Call;
+  /** Methods that only this constant has. */
+  methods: Method[];
+}
+
 export interface Ref {
   path: string[];
   line: number;
@@ -74,6 +81,8 @@ export interface SourceFile {
   methods: Method[];
   /** Fields and constants, by class and then by name. */
   fields: Map<string, Map<string, Variable>>;
+  /** Enum constants, by enum and then by name. */
+  enums: Map<string, Map<string, EnumConstant>>;
   /** Enclosing class and base types, by class name. */
   parents: Map<string, string[]>;
   /** Signatures such as ML-DSA do not count, because they cannot be half of a hybrid key exchange. */
@@ -92,6 +101,7 @@ export function emptyFile(path: string, language: LanguageId): SourceFile {
     refs: [],
     methods: [],
     fields: new Map(),
+    enums: new Map(),
     parents: new Map(),
     mentionsPostQuantumKem: false,
     hasSyntaxErrors: false,
@@ -106,6 +116,15 @@ export function addValue(map: Map<string, Variable>, name: string, type: string,
   } else {
     map.set(name, { type, values: value ? [value] : [] });
   }
+}
+
+/** Remembers an enum constant. 'readBody' reads the methods in its own body. */
+export function addEnumConstant(file: SourceFile, name: string, call: Call, readBody: () => void): void {
+  const start = file.methods.length;
+  readBody();
+  const constants = file.enums.get(call.cls) ?? new Map<string, EnumConstant>();
+  file.enums.set(call.cls, constants);
+  constants.set(name, { call, methods: file.methods.slice(start) });
 }
 
 /** Joins parts of a text. A long 'a + b + c' becomes one flat list instead of a deep tree. */

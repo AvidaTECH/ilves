@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addEnumConstant, addValue, type Call, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -126,12 +126,14 @@ export function readKotlin(root: Node, path: string): SourceFile {
     return { args: nodes.map(toExpr), argNames: values.map((value) => (valueOf(value) ? named(value)[0]?.text : undefined)), nodes };
   };
 
-  const addCall = (kind: 'call' | 'new', target: string[], list: Node | undefined, line: number, scope: Scope, lambdas: Node[] = []): void => {
+  const addCall = (kind: 'call' | 'new', target: string[], list: Node | undefined, line: number, scope: Scope, lambdas: Node[] = []): Call => {
     const { args, argNames, nodes } = readArguments(list);
-    file.calls.push({ kind, path: target, args: [...args, ...lambdas.map((): Expr => ({ k: 'unknown' }))], argNames, line, cls: scope.cls, method: scope.method });
+    const call: Call = { kind, path: target, args: [...args, ...lambdas.map((): Expr => ({ k: 'unknown' }))], argNames, line, cls: scope.cls, method: scope.method };
+    file.calls.push(call);
     const compared = scope.compared || /^(equals|contains|startsWith)$/.test(target.at(-1) ?? '');
     visitAll(nodes, { ...scope, member: false, compared });
     visitAll(lambdas, { ...scope, member: false });
+    return call;
   };
 
   const readParams = (list: Node | undefined): Param[] => {
@@ -207,10 +209,11 @@ export function readKotlin(root: Node, path: string): SourceFile {
         // Members of a companion object are used through the name of the class around it.
         visitAll(named(node), { ...scope, member: true });
         return;
-      case 'enum_entry':
-        addCall('new', [scope.cls], childOf(node, 'value_arguments'), lineOf(node), scope);
-        visitAll(named(node).filter((child) => child.type === 'class_body'), scope);
+      case 'enum_entry': {
+        const call = addCall('new', [scope.cls], childOf(node, 'value_arguments'), lineOf(childOf(node, 'identifier') ?? node), scope);
+        addEnumConstant(file, nameOf(node), call, () => visitAll(named(node).filter((child) => child.type === 'class_body'), scope));
         return;
+      }
       case 'constructor_invocation':
         addCall('new', typePath(childOf(node, 'user_type')), childOf(node, 'value_arguments'), lineOf(node), scope);
         return;
