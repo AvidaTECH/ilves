@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findFiles, MAX_FILE_BYTES } from '../src/files.ts';
 import { rewriteNewSyntax } from '../src/languages/java.ts';
+import { rewriteKotlinSyntax } from '../src/languages/kotlin-syntax.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
 import { projectName, toMetrics } from '../src/metrics.ts';
@@ -125,6 +126,28 @@ test('only dotted names in Java record patterns are shortened', () => {
   rewriteNewSyntax('case ' + 'a.'.repeat(200_000));
   rewriteNewSyntax('case ' + ' '.repeat(200_000));
   assert.ok(Date.now() - start < 2000);
+});
+
+test('texts, comments and ordinary Kotlin code are not rewritten', () => {
+  const same = [
+    'internal class A { fun a() = 1\n}',
+    'val a = "suspend { is A if b -> }"',
+    'val a = """x { val b = 1 }\n suspend { """',
+    '/* suspend { /* } */ suspend { */ val a = 1',
+    '// suspend { fun a() = 1 }\nval b = 2',
+    'val a = "$' + '{b("}")} suspend {"',
+    "val a = '\"'; val b = \"suspend {\"",
+    'open fun a() = 1\nprivate set\nset(value) { field = value }',
+    'val a = b.map { it.c }',
+    'when (a) {\n is B -> if (c) d else e\n}',
+    'try { a() } catch (e: B) { c() } finally { d() }',
+  ];
+  for (const code of same) assert.equal(rewriteKotlinSyntax(code), code);
+  const lines = 'try { a() }\r\ncatch (e: B) { c() }\n\nval d = [\n]\ncontext(e: F)\nfun g() {}';
+  assert.equal(rewriteKotlinSyntax(lines).split('\n').length, lines.split('\n').length);
+  const start = Date.now();
+  for (const part of ['{', '}', '"', '"${', '/*', '$"', '`', "'", '{ val a = 1 }', 'A if ', 'is A if b ', '@a ', ': @a ', 'suspend ', ', ', ' ', '} ', 'set(a: ', '= [ ']) rewriteKotlinSyntax(part.repeat(100_000));
+  assert.ok(Date.now() - start < 10_000);
 });
 
 test('a null character does not hide the code after it', async () => {
