@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
-import { gradeOf } from './grade.ts';
+import { gradeOf, notFullyRead } from './grade.ts';
 import { writeReport } from './output.ts';
 import { projectName, toMetrics } from './metrics.ts';
 import { readRecipe, recipeNames } from './recipes.ts';
@@ -24,6 +24,7 @@ Options:
   --cbom <file>          Write a CycloneDX 1.6 list of the algorithms found
   --metrics <file>       Write totals for Prometheus and Grafana
   --fail-on <severity>   Exit with code 1 at this severity or higher: high, medium, low
+  --strict               Exit with code 2 when code was skipped or only partly read
   --all                  Show every finding in the terminal
   --all-crypto           Also list crypto that is not quantum-vulnerable, such as AES and MD5
   --version              Show the version
@@ -31,7 +32,7 @@ Options:
 
 Recipes (code examples): ${recipeNames().join(', ')}
 
-Exit codes: 0 finished, 1 findings at or above --fail-on, 2 could not scan
+Exit codes: 0 finished, 1 findings at or above --fail-on, 2 could not scan, or not everything with --strict
 `;
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
@@ -45,6 +46,7 @@ async function main(): Promise<number> {
       cbom: { type: 'string' },
       metrics: { type: 'string' },
       'fail-on': { type: 'string' },
+      strict: { type: 'boolean', default: false },
       all: { type: 'boolean', default: false },
       'all-crypto': { type: 'boolean', default: false },
       version: { type: 'boolean', default: false },
@@ -75,9 +77,10 @@ async function main(): Promise<number> {
   if (values.metrics) await writeReport(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
   process.stdout.write(toText(report, values.all));
 
-  if (failOn === undefined) return 0;
   const limit = SEVERITIES.indexOf(failOn as Severity);
-  return report.findings.some((finding) => !finding.inTests && SEVERITIES.indexOf(finding.severity) <= limit) ? 1 : 0;
+  if (report.findings.some((finding) => !finding.inTests && SEVERITIES.indexOf(finding.severity) <= limit)) return 1;
+  const nothingRead = report.filesScanned === 0 && report.skipped.length > 0;
+  return nothingRead || (values.strict && notFullyRead(report) > 0) ? 2 : 0;
 }
 
 async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
@@ -96,7 +99,7 @@ async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
 async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
   const { detections, ...rest } = await scan(folder, allCrypto);
   const findings = detections.map(toFinding);
-  return { version, grade: gradeOf(findings, rest.unresolved.length, rest.filesScanned), ...rest, findings };
+  return { version, grade: gradeOf(findings, rest.unresolved.length + notFullyRead(rest), rest.filesScanned), ...rest, findings };
 }
 
 try {

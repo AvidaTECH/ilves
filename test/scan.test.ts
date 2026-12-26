@@ -199,6 +199,30 @@ test('does not follow symbolic links or read huge files', async () => {
   assert.deepEqual(result.skipped, [{ path: 'Huge.java', reason: 'too large' }]);
 });
 
+test('code that was not read never gets an A or a silent pass', () => {
+  const run = (files: Record<string, string>, ...args: string[]) => spawnSync(process.execPath, [cli, 'scan', project(files), ...args], { encoding: 'utf8' });
+  const clean = 'class B {}';
+  const huge = ' '.repeat(MAX_FILE_BYTES + 1);
+  const broken = 'class A { void f( { %%% ]] ;;; ((( }';
+  for (const files of [{ 'B.java': clean, 'A.java': huge }, { 'A.java': broken }, { 'A.kt': broken }, { 'A.cs': broken }] as Record<string, string>[]) {
+    const { status, stdout } = run(files);
+    assert.equal(status, 0);
+    assert.match(stdout, /^Quantum readiness: B\n/);
+    assert.match(stdout, /Not all code was read/);
+    assert.equal(run(files, '--strict').status, 2);
+  }
+  const nothing = run({ 'A.java': huge });
+  assert.equal(nothing.status, 2);
+  assert.match(nothing.stdout, /^Could not read any code\.\nSkipped: 1 path/);
+  assert.equal(run({ 'A.txt': clean }).status, 0);
+  assert.equal(run({ 'B.java': clean }, '--strict').status, 0);
+  const inTests = run({ 'B.java': clean, 'src/test/java/A.java': broken }, '--strict');
+  assert.equal(inTests.status, 0);
+  assert.match(inTests.stdout, /^Quantum readiness: A\n/);
+  const rsa = 'import java.security.*; class C { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }';
+  assert.equal(run({ 'C.java': rsa, 'A.java': broken }, '--strict', '--fail-on', 'medium').status, 1);
+});
+
 test('command line: exit codes and reports', () => {
   const root = project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' });
   const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });

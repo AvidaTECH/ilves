@@ -17,6 +17,7 @@ Add one step after the checkout:
 |---|---|---|
 | `path` | `.` | Folder to scan |
 | `fail-on` | empty | Fail the job at `high`, `medium` or `low` and above. Empty means never. |
+| `strict` | `false` | Fail the job when code was skipped or only partly read |
 | `sarif` | `ilves.sarif` | SARIF report |
 | `cbom` | `ilves.cbom.json` | CycloneDX report |
 
@@ -39,7 +40,9 @@ Use the global install, not `npx`. `npx` runs a copy of `ilves` from the project
 |---|---|
 | 0 | Finished |
 | 1 | Findings at or above `--fail-on` |
-| 2 | Could not scan |
+| 2 | Could not scan, or could not read any code. With `--strict` also when code was skipped or only partly read. |
+
+Use `--strict` when a pull request must not be able to hide code, for example in a file that is too large to read. The JSON report names these files.
 
 The reports are written before the build fails, so you can still save them.
 

@@ -2,7 +2,7 @@ import type { Unresolved } from './engine.ts';
 import type { ScanResult } from './scan.ts';
 import type { SkippedFile } from './files.ts';
 import { SEVERITIES, usualSeverity, type Finding, type Severity } from './findings.ts';
-import { GRADE_NOTE, type Grade } from './grade.ts';
+import { GRADE_NOTE, notFullyRead, type Grade } from './grade.ts';
 
 export interface Report {
   version: string;
@@ -29,7 +29,8 @@ export function toText(report: Report, showAll: boolean): string {
   const main = report.findings.filter((finding) => !finding.inTests);
   const inTests = report.findings.length - main.length;
   const lines: string[] = [];
-  if (report.grade === null) return 'No Java, Kotlin or C# files found.\n';
+  const skipped = 'Skipped: ' + plural(report.skipped.length, 'path') + ' too large, too complex or unreadable. See the JSON report.';
+  if (report.grade === null) return report.skipped.length > 0 ? 'Could not read any code.\n' + skipped + '\n' : 'No Java, Kotlin or C# files found.\n';
   lines.push('Quantum readiness: ' + report.grade, '');
   // One line of code can have several findings.
   const codeLines = new Set(main.map((finding) => finding.file + ':' + finding.line)).size;
@@ -55,7 +56,8 @@ export function toText(report: Report, showAll: boolean): string {
   if (inTests > 0) lines.push('Test code: ' + plural(inTests, 'more finding') + ', not counted.');
   if (report.unresolved.length > 0) lines.push('Not checked: ' + plural(report.unresolved.length, 'crypto call') + ' with an algorithm chosen at run time. See the JSON report.');
   if (report.filesWithSyntaxErrors.length > 0) lines.push('Partly read: ' + plural(report.filesWithSyntaxErrors.length, 'file') + ' with syntax errors.');
-  if (report.skipped.length > 0) lines.push('Skipped: ' + plural(report.skipped.length, 'path') + ' too large, too complex or unreadable. See the JSON report.');
+  if (report.skipped.length > 0) lines.push(skipped);
+  if (report.grade === 'B' && notFullyRead(report) > 0) lines.push('Not all code was read, so the grade cannot be an A.');
   lines.push(GRADE_NOTE);
   return lines.join('\n') + '\n';
 }
