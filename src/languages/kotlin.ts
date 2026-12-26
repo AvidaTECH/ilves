@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -113,7 +113,7 @@ export function readKotlin(root: Node, path: string): SourceFile {
       case 'when_expression':
         return { k: 'alt', options: named(node).filter((child) => child.type === 'when_entry').map((entry) => branch(named(entry).at(-1))) };
       case 'call_expression':
-        return { k: 'call', path: pathOf(node.namedChild(0)) };
+        return callExpr(pathOf(node.namedChild(0)), () => readArguments(childOf(node, 'value_arguments')).args);
       default:
         return { k: 'unknown' };
     }

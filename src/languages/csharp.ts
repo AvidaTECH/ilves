@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type SourceFile } from '../model.ts';
+import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -59,12 +59,13 @@ function toExpr(node: Node | null): Expr {
     case 'cast_expression':
       return toExpr(node.childForFieldName('value'));
     case 'binary_expression':
+      if (node.childForFieldName('operator')?.text === '??') return { k: 'alt', options: [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))] };
       if (node.childForFieldName('operator')?.text !== '+') return { k: 'unknown' };
       return { k: 'concat', parts: [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))] };
     case 'conditional_expression':
       return { k: 'alt', options: [toExpr(node.childForFieldName('consequence')), toExpr(node.childForFieldName('alternative'))] };
     case 'invocation_expression':
-      return { k: 'call', path: pathOf(node.childForFieldName('function')) };
+      return callExpr(pathOf(node.childForFieldName('function')), () => named(node.childForFieldName('arguments') ?? node).map((arg) => toExpr(argumentValue(arg))));
     case 'object_creation_expression':
       return { k: 'call', path: pathOf(node.childForFieldName('type')) };
     default:

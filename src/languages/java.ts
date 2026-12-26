@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type SourceFile } from '../model.ts';
+import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -59,7 +59,7 @@ function toExpr(node: Node | null): Expr {
     case 'ternary_expression':
       return { k: 'alt', options: [toExpr(node.childForFieldName('consequence')), toExpr(node.childForFieldName('alternative'))] };
     case 'method_invocation':
-      return { k: 'call', path: callPath(node) };
+      return callExpr(callPath(node), () => named(node.childForFieldName('arguments') ?? node).map(toExpr));
     case 'object_creation_expression':
       return { k: 'call', path: pathOf(node.childForFieldName('type')) };
     default:
@@ -72,6 +72,24 @@ export function readJava(root: Node, path: string): SourceFile {
   file.hasSyntaxErrors = root.hasError;
 
   const superclass = new Map<string, string>();
+
+  const readParams = (list: Node | null): Param[] =>
+    (list ? named(list) : [])
+      .filter((p) => p.type === 'formal_parameter' || p.type === 'spread_parameter')
+      .map((p) => ({ name: p.childForFieldName('name')?.text ?? '', type: simpleType(p.childForFieldName('type')) }));
+
+  /** The compiler gives a record a constructor, and a field and a method for each component. */
+  const addRecord = (node: Node, cls: string): void => {
+    const params = readParams(node.childForFieldName('parameters'));
+    const constructor: Method = { cls, name: '<init>', params, returns: '', locals: new Map(), results: [] };
+    file.methods.push(constructor);
+    const fields = file.fields.get(cls);
+    for (const { name, type } of params) {
+      const value: Expr = { k: 'ref', path: [name], line: lineOf(node) };
+      if (fields) addValue(fields, name, type, value, constructor);
+      file.methods.push({ cls, name, params: [], returns: type, locals: new Map(), results: [{ ...value, path: ['this', name] }] });
+    }
+  };
 
   const visitAll = (nodes: Node[], scope: Scope): void => {
     for (const node of nodes) visit(node, scope);
@@ -87,6 +105,7 @@ export function readJava(root: Node, path: string): SourceFile {
       if (base) superclass.set(cls, simpleType(base));
       file.parents.set(cls, scope.cls ? [scope.cls, ...bases] : bases);
       if (!file.fields.has(cls)) file.fields.set(cls, new Map());
+      if (node.type === 'record_declaration') addRecord(node, cls);
       visitAll(named(node), { cls, method: null, compared: false });
       return;
     }
@@ -102,9 +121,7 @@ export function readJava(root: Node, path: string): SourceFile {
         const method: Method = {
           cls: scope.cls,
           name: node.type === 'constructor_declaration' ? '<init>' : (node.childForFieldName('name')?.text ?? ''),
-          params: named(node.childForFieldName('parameters') ?? node)
-            .filter((p) => p.type === 'formal_parameter' || p.type === 'spread_parameter')
-            .map((p) => ({ name: p.childForFieldName('name')?.text ?? '', type: simpleType(p.childForFieldName('type')) })),
+          params: readParams(node.childForFieldName('parameters')),
           returns: simpleType(node.childForFieldName('type')),
           locals: new Map(),
           results: [],
