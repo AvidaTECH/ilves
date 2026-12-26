@@ -40,7 +40,7 @@ Result for the small project in [`examples/shop`](examples/shop), with the long 
 ```text
 Quantum readiness: D
 
-2 places with quantum-vulnerable crypto in 2 files.
+2 quantum-vulnerable findings on 2 lines. 2 files scanned.
 
 HIGH (1)
   src/main/java/shop/Orders.java:12  RSA/ECB/OAEPWithSHA-256AndMGF1Padding, encryption  [ILVES-RSA-ENCRYPTION]

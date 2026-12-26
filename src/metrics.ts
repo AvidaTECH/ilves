@@ -33,14 +33,14 @@ export function toMetrics(report: Report, project: string): string {
   };
 
   const findings = report.findings.filter((finding) => !finding.inTests);
-  metric('ilves_findings', 'Places with quantum-vulnerable crypto, by severity.', SEVERITIES.map((severity) => [{ severity }, findings.filter((finding) => finding.severity === severity).length]));
-  metric('ilves_algorithm_findings', 'Places with quantum-vulnerable crypto, by algorithm.', count(findings, ({ family, purpose, severity }) => ({ algorithm: family, purpose, severity })));
+  metric('ilves_findings', 'Quantum-vulnerable findings, by severity. One line of code can have several.', SEVERITIES.map((severity) => [{ severity }, findings.filter((finding) => finding.severity === severity).length]));
+  metric('ilves_algorithm_findings', 'Quantum-vulnerable findings, by algorithm.', count(findings, ({ family, purpose, severity }) => ({ algorithm: family, purpose, severity })));
   metric('ilves_not_checked', 'Crypto calls with an algorithm chosen at run time.', [[{}, report.unresolved.length]]);
   metric('ilves_files_scanned', 'Source files read.', [[{}, report.filesScanned]]);
   if (report.grade) metric('ilves_grade', 'Always 1. The grade is in the label. It is not a security certification.', [[{ grade: report.grade }, 1]]);
   if (report.otherCrypto) {
     const uses = report.otherCrypto.uses.filter((use) => !use.inTests);
-    metric('ilves_other_crypto', 'Places with other crypto, listed with --all-crypto.', count(uses, ({ family, weak }) => ({ algorithm: family, weak: String(weak) })));
+    metric('ilves_other_crypto', 'Uses of other crypto, listed with --all-crypto.', count(uses, ({ family, weak }) => ({ algorithm: family, weak: String(weak) })));
   }
   metric('ilves_info', 'Always 1. The Ilves version is in the label.', [[{ version: report.version }, 1]]);
   return lines.join('\n') + '\n';
