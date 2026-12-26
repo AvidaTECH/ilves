@@ -1,6 +1,6 @@
 {
   "name": "ilves",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Find quantum-vulnerable cryptography in Java, Kotlin and .NET code and see how to fix it",
   "keywords": [
     "post-quantum",
