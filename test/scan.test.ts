@@ -114,6 +114,18 @@ test('marks test code and leaves it out of the grade', async () => {
   assert.equal(gradeOf([], 0, 0), null);
 });
 
+test('a null character does not hide the code after it', async () => {
+  const result = await scan(
+    project({
+      'A.java': '// \0\nimport java.security.*; class A { void m() throws Exception { KeyPairGenerator.getInstance("RSA"); } }',
+      'B.kt': '// \0\nimport java.security.*\nfun b() { KeyPairGenerator.getInstance("RSA") }',
+      'C.cs': '// \0\nusing System.Security.Cryptography; class C { void M() { RSA.Create(); } }',
+    }),
+  );
+  assert.deepEqual(result.detections.map((found) => found.file + ':' + found.line), ['A.java:2', 'B.kt:3', 'C.cs:2']);
+  assert.deepEqual(result.filesWithSyntaxErrors, []);
+});
+
 test('the grade is not better than what was checked', async () => {
   const ecdh = 'KeyAgreement.getInstance("ECDH");';
   const graded = async (body: string): Promise<string | null> => {

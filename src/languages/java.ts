@@ -67,6 +67,16 @@ function toExpr(node: Node | null): Expr {
   }
 }
 
+/**
+ * Rewrites two things that the grammar does not know. Line numbers stay the same.
+ * 'String @Nullable... names' loses its annotation. 'import module java.base;' becomes the imports that matter here.
+ */
+export function rewriteNewSyntax(text: string): string {
+  return text
+    .replace(/@[\w$]+(?:\.[\w$]+)*(?:\([^()\r\n]*\))?(?=[ \t]*\.\.\.)/g, '')
+    .replace(/^([ \t]*)import[ \t]+module[ \t]+([\w.]+)[ \t]*;/gm, (_, indent: string, name: string) => indent + (/^java\.(base|se)$/.test(name) ? 'import java.security.*; import javax.crypto.*;' : ''));
+}
+
 export function readJava(root: Node, path: string): SourceFile {
   const file = emptyFile(path, 'java');
   file.hasSyntaxErrors = root.hasError;
@@ -76,7 +86,7 @@ export function readJava(root: Node, path: string): SourceFile {
   const readParams = (list: Node | null): Param[] =>
     (list ? named(list) : [])
       .filter((p) => p.type === 'formal_parameter' || p.type === 'spread_parameter')
-      .map((p) => ({ name: p.childForFieldName('name')?.text ?? '', type: simpleType(p.childForFieldName('type')) }));
+      .map((p) => ({ name: p.childForFieldName('name')?.text ?? '', type: simpleType(p.childForFieldName('type')), ...(p.type === 'spread_parameter' ? { variadic: true } : {}) }));
 
   /** The compiler gives a record a constructor, and a field and a method for each component. */
   const addRecord = (node: Node, cls: string): void => {
