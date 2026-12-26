@@ -37,14 +37,16 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-grammars.mjs",
+    "lint": "biome lint --error-on-warnings",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build",
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "web-tree-sitter": "0.27.3"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
     "@types/node": "22.20.8",
     "tree-sitter-c-sharp": "0.25.1",
