@@ -16,7 +16,7 @@ export interface Algorithm {
 export type Service = 'AWS KMS' | 'Azure Key Vault' | 'Google Cloud KMS';
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google' | 'webcrypto' | 'cose' | 'ssh';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google' | 'webcrypto' | 'cose' | 'ssh' | 'tls';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -89,6 +89,14 @@ const SSH_NAMES: [RegExp, Family, Purpose][] = [
   [/^ssh-dss/, 'DSA', 'signature'],
 ];
 
+/** Cipher suites and curves in the settings of OpenSSL and Node.js. Without ECDHE or DHE in the name, a cipher suite sends the key with RSA. '!' leaves a cipher suite out. */
+const TLS_NAMES: [RegExp, Family, Purpose][] = [
+  [/(^|\+)k?(ECDHE|EECDH|ECDH)\b|^TLS_ECDHE?_|^(P-?(256|384|521)|prime256v1|secp(256|384|521)r1)$/i, 'ECDH', 'key-exchange'],
+  [/^\+?k?(DHE|EDH|DH)\b|^TLS_DHE?_/i, 'DH', 'key-exchange'],
+  [/^X(25519|448)$/i, 'XDH', 'key-exchange'],
+  [/^\+?k?RSA(\+|$)|^TLS_RSA_WITH_|^(AES|CAMELLIA)\d+-\w*-?SHA\d*$|^DES-CBC3-SHA$/i, 'RSA', 'encryption'],
+];
+
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
 export function classifyName(name: string, kind: NameKind): Algorithm | null {
   if (POST_QUANTUM_NAME.test(name)) return null;
@@ -119,6 +127,10 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
     case 'kem':
       if (/^HPKE_KEM_X/i.test(name)) return found('XDH', 'key-exchange');
       return /^(DHKEM|HPKE_KEM_P)/i.test(name) ? found('ECDH', 'key-exchange') : null;
+    case 'tls': {
+      const match = TLS_NAMES.find(([pattern]) => pattern.test(name));
+      return match ? found(match[1], match[2]) : null;
+    }
     case 'ssh': {
       const match = SSH_NAMES.find(([pattern]) => pattern.test(name));
       return match ? found(match[1], match[2]) : null;

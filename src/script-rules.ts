@@ -36,12 +36,20 @@ export const SCRIPT_FIXED: [RegExp, Family, Purpose, string?][] = [
   [/^openpgp\.(sign|verify)$/, 'Classical', 'signature'],
   // Web push servers sign with ECDSA on P-256, and nothing else is allowed (RFC 8292).
   [/^web-push\.(generateVAPIDKeys|setVapidDetails|getVapidHeaders|sendNotification|generateRequestDetails)$/, 'ECDSA', 'signature'],
+  // The message is also encrypted with a key from ECDH, see RFC 8291.
+  [/^web-push\.(sendNotification|generateRequestDetails|encrypt)$/, 'ECDH', 'encryption'],
   // SAML logins are signed with the key in a certificate.
   [/^(@node-saml\/(node-saml|passport-saml)|passport-saml)\.(SAML|Strategy|MultiSamlStrategy)$/, 'Classical', 'signature'],
   [/^@boxyhq\/saml20\.(sign|request|validate|validateSignature|createSAMLResponse)$/, 'Classical', 'signature'],
   [/^@aws-sdk\/cloudfront-signer\.getSigned(Url|Cookies)$/, 'Classical', 'signature'],
   [/^openpgp\.(reformatKey|revokeKey)$/, 'Classical', 'signature'],
   [/^(@[\w-]+\/)?http-signature\.verifySignature$/, 'Classical', 'signature'],
+  [/^(@[\w-]+\/)?http-signature\.(sign|signRequest)$/, 'Classical', 'signature', 'algorithm'],
+  // Signatures in PDF files.
+  [/^@signpdf\/signer-p12\.P12Signer$/, 'RSA', 'signature'],
+  [/^@libpdf\/core\.(P12Signer|GoogleKmsSigner)\.create$/, 'Classical', 'signature'],
+  // Passkeys with ES256 or RS256, unless the settings have a list of their own.
+  [/^fido2-lib\.Fido2Lib$/, 'Classical', 'signature', 'cryptoParams'],
 
   [/^tweetnacl\.sign(\.(open|detached|detached\.verify|keyPair|keyPair\.fromSecretKey|keyPair\.fromSeed))?$/, 'EdDSA', 'signature'],
   [/^tweetnacl\.(box(\.(open|before|after|open\.after|keyPair|keyPair\.fromSecretKey))?|scalarMult(\.base)?)$/, 'XDH', 'key-exchange'],
@@ -107,6 +115,11 @@ export const SCRIPT_METHODS: { packages: string[]; member: RegExp; on?: RegExp; 
   { packages: ['google-auth-library', 'firebase-admin'], member: /^(verifyIdToken|verifySessionCookie|createCustomToken)$/, family: 'RSA', purpose: 'signature' },
 ];
 
+/** Methods of an object in a variable, by the call that made the object. */
+export const SCRIPT_OBJECTS: { made: RegExp; member: RegExp; family: Family; purpose: Purpose }[] = [
+  { made: /^node-forge\.pki\.(createCertificat(e|ionRequest)|certificat(e|ionRequest)From(Pem|Asn1))$/, member: /^(sign|verify)$/, family: 'RSA', purpose: 'signature' },
+];
+
 /** Settings that turn on signing, whatever their value is. */
 export const SCRIPT_PRESENT: { packages: string[]; name: string; family: Family; api: string }[] = [
   { packages: ['nodemailer'], name: 'dkim', family: 'Classical', api: 'nodemailer dkim' },
@@ -150,6 +163,7 @@ export const SCRIPT_NAMED: ScriptName[] = [
   { api: /^jws\.verify$/, arg: 1, kind: 'jwt' },
   { api: /^jwa$/, arg: 0, kind: 'jwt' },
   { api: /^node-jose\.JWK\.createKey$/, arg: 0, kind: 'key' },
+  { api: /^(@[\w-]+\/)?http-signature\.(sign|signRequest)$/, arg: 1, prop: 'algorithm', kind: 'signature', optional: true },
   { api: /^http-message-signatures\.create(Signer|Verifier)$/, arg: 1, kind: 'signature' },
   { api: /^@peculiar\/x509\.(X509CertificateGenerator\.create(SelfSigned)?|Pkcs10CertificateRequestGenerator\.create)$/, arg: 0, prop: 'signingAlgorithm.name', kind: 'webcrypto' },
   { api: /^jwt-simple\.encode$/, arg: 2, kind: 'jwt', optional: true },
