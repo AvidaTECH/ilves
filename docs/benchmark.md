@@ -1,5 +1,20 @@
 # Benchmark on unseen code
 
+| Test | First run, the fair result | Now |
+|---|---|---|
+| [Independent Java test](#independent-java-test), quantum-vulnerable crypto | **17/20** | 19/20 |
+| [Independent Java test](#independent-java-test), all crypto | **17/79** | 69/79 |
+| [Java and C#](#java-and-c) | **76/86** | 86/86 |
+| [Kotlin](#kotlin), algorithm written in the code | **60/67** | 64/67 |
+| [Nimbus JOSE classes](#nimbus-jose-classes), outside test code | **29/37** | 37/37 |
+| [JavaScript and TypeScript](#javascript-and-typescript), second round | **26/97** | 53/97 |
+
+- **First run:** Ilves had never seen this code or its answers. Use these numbers to judge how it will do on your code.
+- **Now:** a new run on 26 December 2026 with commit `918019c`, which is newer than version 0.3.2. We had seen the answers when we made the changes, so these numbers only show what was fixed.
+- The independent test had no false alarms in either run.
+
+Details of each test:
+
 - [Independent Java test](#independent-java-test), written by someone else, with 13 other scanners
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
@@ -35,7 +50,7 @@ The benchmark counts all crypto. Ilves reports only what a quantum computer can 
 
 **After adding `--all-crypto`:** 62 of 79 for all crypto, with no false alarms, F1 88%. The quantum-vulnerable result is the same, 17 of 20. We had seen the test and its answers when we wrote these rules, so this shows coverage, not a result on unseen code. The other tools were not rerun. Still missed: Google Tink, names chosen through reflection, enums and builders, and settings files.
 
-**After following Java records and default values:** 19 of 20 for quantum-vulnerable crypto and 67 of 79 for all crypto, still with no false alarms. This was also written after seeing the answers. On 16 real projects from the tests below, the change lost no finding and added none, so these patterns are rare there.
+**After following Java records and default values:** 19 of 20 for quantum-vulnerable crypto and 67 of 79 for all crypto (now 69), still with no false alarms. This was also written after seeing the answers. On 16 real projects from the tests below, the change lost no finding and added none, so these patterns are rare there.
 
 In the first run Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
 

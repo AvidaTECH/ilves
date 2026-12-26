@@ -27,6 +27,8 @@ Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-
 - **Stays private.** No account and no telemetry. Your code stays on your machine and is never built or run.
 - **Fits your pipeline.** One command, clear exit codes, and SARIF, CycloneDX and JSON reports.
 
+> **Not in the npm version yet:** JavaScript, TypeScript and Google Cloud KMS. They come with version 0.4.0. Version 0.3.2 reads Java, Kotlin and C#.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22.18 or newer.
