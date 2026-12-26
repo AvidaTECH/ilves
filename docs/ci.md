@@ -83,7 +83,7 @@ FROM node:24-alpine
 RUN npm install --global --ignore-scripts ilves@0.4.0
 ```
 
-**What we tested on 26 December 2026:** the commands in the `node:24-alpine` image, an install through an npm mirror, and a scan in an own image with the network turned off. We checked both reports against the format in the GitLab documentation. We have not run the job on GitLab yet.
+**What we tested on 26 December 2026:** both jobs on GitLab.com with a free account, with Ilves built from its source because 0.4.0 is not on npm yet. A merge request that added one vulnerable call showed one new finding, at the right line, and did not repeat the older one. In a container we also tested an install through an npm mirror and a scan in an own image with the network turned off. We have not tested the security pages of the Ultimate plan.
 
 ## Other CI systems
 
