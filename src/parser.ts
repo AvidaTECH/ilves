@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Language, Parser, type Node } from 'web-tree-sitter';
 import { readCSharp, splitBranches } from './languages/csharp.ts';
 import { readJava, rewriteNewSyntax } from './languages/java.ts';
-import { readScript, rewriteScript } from './languages/javascript.ts';
+import { isMinified, readScript, rewriteScript } from './languages/javascript.ts';
 import { readKotlin } from './languages/kotlin.ts';
 import { rewriteKotlinSyntax } from './languages/kotlin-syntax.ts';
 import type { LanguageId, SourceFile } from './model.ts';
@@ -23,8 +23,8 @@ const ADAPTERS: Record<LanguageId, Adapter> = {
   kotlin: { grammar: '@tree-sitter-grammars/tree-sitter-kotlin', wasm: 'tree-sitter-kotlin.wasm', read: readKotlin, split: (text) => [rewriteKotlinSyntax(text)] },
   csharp: { grammar: 'tree-sitter-c-sharp', wasm: 'tree-sitter-c_sharp.wasm', read: readCSharp, split: splitBranches },
   // The 'tsx' grammar reads JavaScript, JSX and TSX. Plain TypeScript needs its own, because '<T>value' would look like JSX.
-  javascript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-tsx.wasm', read: (root, path) => readScript(root, path, 'javascript'), split: (text) => [rewriteScript(text)] },
-  typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => [rewriteScript(text)] },
+  javascript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-tsx.wasm', read: (root, path) => readScript(root, path, 'javascript'), split: (text) => (isMinified(text) ? [] : [rewriteScript(text)]) },
+  typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => (isMinified(text) ? [] : [rewriteScript(text)]) },
 };
 
 /** Released builds carry their own grammars. A source checkout uses the ones in node_modules. */

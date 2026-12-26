@@ -382,6 +382,8 @@ test('a project with JavaScript gets no A yet', () => {
 test('JavaScript bundles, type files and packages are not scanned', async () => {
   const code = "require('crypto').publicEncrypt(key, data);\n";
   assert.deepEqual(await found({ 'app.min.js': code, 'types.d.ts': code, 'node_modules/x/index.js': code, 'dist/app.js': code, 'app.js': code }), ['app.js:1 RSA encryption']);
+  // A packed library without '.min' in its name, and a long file that people wrote.
+  assert.deepEqual(await found({ 'packed.js': code.trim() + 'a();'.repeat(5000), 'long.js': code + 'a();\n'.repeat(5000) }), ['long.js:1 RSA encryption']);
   const { detections } = await scan(project({ 'src/app.spec.ts': code, '__tests__/a.js': code, 'src/inspect.js': code }));
   assert.deepEqual(detections.map((d) => d.inTests), [true, true, false]);
 });
