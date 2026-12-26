@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Language, Parser, type Node } from 'web-tree-sitter';
 import { readCSharp, splitBranches } from './languages/csharp.ts';
-import { readJava } from './languages/java.ts';
+import { readJava, rewriteNewSyntax } from './languages/java.ts';
 import { hideContextParameters, readKotlin } from './languages/kotlin.ts';
 import type { LanguageId, SourceFile } from './model.ts';
 
@@ -17,7 +17,7 @@ interface Adapter {
 
 /** To support another language, add its grammar and an adapter here. */
 const ADAPTERS: Record<LanguageId, Adapter> = {
-  java: { grammar: 'tree-sitter-java', wasm: 'tree-sitter-java.wasm', read: readJava },
+  java: { grammar: 'tree-sitter-java', wasm: 'tree-sitter-java.wasm', read: readJava, split: (text) => [rewriteNewSyntax(text)] },
   kotlin: { grammar: '@tree-sitter-grammars/tree-sitter-kotlin', wasm: 'tree-sitter-kotlin.wasm', read: readKotlin, split: (text) => [hideContextParameters(text)] },
   csharp: { grammar: 'tree-sitter-c-sharp', wasm: 'tree-sitter-c_sharp.wasm', read: readCSharp, split: splitBranches },
 };
@@ -38,7 +38,9 @@ export async function createReader(languages: Iterable<LanguageId>): Promise<(te
   }
   return (text, path, language) => {
     const { read, split } = ADAPTERS[language];
-    return (split?.(text) ?? [text]).flatMap((copy) => {
+    // The parser takes a null character for the end of the file, which would hide the code after it.
+    const whole = text.replaceAll('\0', ' ');
+    return (split?.(whole) ?? [whole]).flatMap((copy) => {
       const tree = parsers.get(language)?.parse(copy);
       if (!tree) return [];
       try {

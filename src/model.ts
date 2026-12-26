@@ -23,6 +23,8 @@ export interface Param {
   type: string;
   /** The default value, in languages that have them. */
   fallback?: Expr;
+  /** Takes any number of values, as in 'String... names'. */
+  variadic?: boolean;
 }
 
 export interface Method {

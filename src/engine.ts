@@ -489,7 +489,8 @@ const hasTopLevel = (file: SourceFile): file is SourceFile & { topLevel: string 
 
 /** Parameters with a default value may be left out. */
 function accepts(params: Param[], call: Call): boolean {
-  return call.args.length <= params.length && call.args.length >= params.filter((param) => !param.fallback).length;
+  const most = params.at(-1)?.variadic ? Number.POSITIVE_INFINITY : params.length;
+  return call.args.length <= most && call.args.length >= params.filter((param) => !param.fallback && !param.variadic).length;
 }
 
 /** The argument for a parameter, by its name or its position. */
