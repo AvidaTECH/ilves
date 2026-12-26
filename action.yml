@@ -7,6 +7,9 @@ inputs:
   fail-on:
     description: Fail the job at this severity or higher (high, medium or low). Empty means never.
     default: ''
+  strict:
+    description: Fail the job when code was skipped or only partly read (true or false)
+    default: 'false'
   sarif:
     description: Where to write the SARIF report
     default: ilves.sarif
@@ -29,9 +32,11 @@ runs:
         ILVES: ${{ github.action_path }}/dist/cli.js
         SCAN_PATH: ${{ inputs.path }}
         FAIL_ON: ${{ inputs.fail-on }}
+        STRICT: ${{ inputs.strict }}
         SARIF: ${{ inputs.sarif }}
         CBOM: ${{ inputs.cbom }}
       run: |
         args=(scan "$SCAN_PATH" --sarif "$SARIF" --cbom "$CBOM")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        if [ "$STRICT" = true ]; then args+=(--strict); fi
         node "$ILVES" "${args[@]}"

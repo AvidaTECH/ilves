@@ -4,15 +4,17 @@ The grade is a quick summary of what Ilves found in source code. **It is not a s
 
 | Grade | Meaning |
 |---|---|
-| A | No quantum-vulnerable public-key crypto found, and no crypto call left unchecked |
-| B | Only low-severity findings, such as a possible hybrid, or calls that Ilves could not check |
+| A | No quantum-vulnerable public-key crypto found, no crypto call left unchecked, and all code read |
+| B | Only low-severity findings, such as a possible hybrid, or calls or files that Ilves could not check |
 | C | Medium findings, such as signatures, but nothing high |
 | D | 1 to 5 high findings (encryption or key exchange) |
 | F | More than 5 high findings |
 
 - The same code and the same Ilves version always give the same grade.
 - Test code does not count.
-- There is no grade when no supported source files were found.
+- Files that were skipped or only partly read turn an A into a B, because they could contain anything. The report counts them and the JSON report names them.
+- There is no grade when no supported source files were found, or when none could be read. In the second case the exit code is 2.
+- Build output and tool folders such as `target`, `build` and `node_modules` are left out and not counted as skipped. Symbolic links are not followed.
 - Large projects usually have more findings, so do not compare projects by grade alone.
 - Ilves reads source code only. It does not see dependencies, configuration or TLS settings. An A does not mean a system is quantum-safe.
 - Crypto listed with `--all-crypto`, such as AES and MD5, does not change the grade.

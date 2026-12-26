@@ -67,10 +67,11 @@ Instead of `.` you can use another folder or an `https` repository URL. The scan
 | `--cbom <file>` | CycloneDX 1.6 list of the algorithms found |
 | `--json <file>` | Full report |
 | `--metrics <file>` | Totals for [Prometheus and Grafana](docs/ci.md#prometheus-and-grafana) |
+| `--strict` | Exit with code 2 when code was skipped or only partly read |
 | `--all` | Show every finding in the terminal |
 | `--all-crypto` | Also list crypto that is not quantum-vulnerable, in the terminal, JSON and CycloneDX reports |
 
-Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan. See [Ilves in CI/CD](docs/ci.md).
+Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan or could not read any code. See [Ilves in CI/CD](docs/ci.md).
 
 ## What it finds
 
@@ -104,7 +105,7 @@ Kotlin code can use the Java examples. They show the new crypto. They do not mig
 
 | A | B | C | D | F |
 |---|---|---|---|---|
-| Nothing found, all checked | Possible hybrids or unchecked calls only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
+| Nothing found, all checked | Possible hybrids, unchecked calls or unread files only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
 
 The grade is a summary of what Ilves found in code, not a security certification. See [how it works](docs/grading.md).
 
