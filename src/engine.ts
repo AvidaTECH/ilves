@@ -19,7 +19,7 @@ export interface Detection extends Location {
   confidence: Confidence;
   /** Where the algorithm name comes from, when that is another line. */
   source: Location | null;
-  /** The file also uses a post-quantum algorithm, so this may be half of a hybrid. */
+  /** The file also uses a post-quantum key exchange, so this may be half of a hybrid. */
   nearPostQuantum: boolean;
   /** Set when a cloud service holds the key. */
   service?: Service;
@@ -302,7 +302,7 @@ class Project {
   private report(file: SourceFile, line: number, found: Pick<FixedApi, 'family' | 'purpose'> & { service?: Service }, algorithm: string, api: string, confidence: Confidence, source: Location | null): void {
     const key = [file.path, line, found.family, found.purpose].join('|');
     if (this.detections.has(key)) return;
-    this.detections.set(key, { file: file.path, line, family: found.family, purpose: found.purpose, algorithm, api, confidence, source, nearPostQuantum: file.mentionsPostQuantum, ...(found.service ? { service: found.service } : {}) });
+    this.detections.set(key, { file: file.path, line, family: found.family, purpose: found.purpose, algorithm, api, confidence, source, nearPostQuantum: file.mentionsPostQuantumKem, ...(found.service ? { service: found.service } : {}) });
   }
 
   /** Checks that a short name really comes from the expected library. */

@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_NAME, withoutQuotes, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, withoutQuotes, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -181,7 +181,7 @@ export function readJava(root: Node, path: string): SourceFile {
       case 'field_access':
         if (!pathOf(node).includes('?')) {
           file.refs.push({ path: pathOf(node), line: lineOf(node), compared: scope.compared });
-          if (POST_QUANTUM_NAME.test(node.text)) file.mentionsPostQuantum = true;
+          if (POST_QUANTUM_KEM.test(node.text)) file.mentionsPostQuantumKem = true;
           return;
         }
         break;
@@ -197,7 +197,7 @@ export function readJava(root: Node, path: string): SourceFile {
       case 'identifier':
       case 'type_identifier':
       case 'string_literal':
-        if (POST_QUANTUM_NAME.test(node.text)) file.mentionsPostQuantum = true;
+        if (POST_QUANTUM_KEM.test(node.text)) file.mentionsPostQuantumKem = true;
         return;
     }
     visitAll(named(node), scope);

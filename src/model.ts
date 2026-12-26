@@ -76,7 +76,8 @@ export interface SourceFile {
   fields: Map<string, Map<string, Variable>>;
   /** Enclosing class and base types, by class name. */
   parents: Map<string, string[]>;
-  mentionsPostQuantum: boolean;
+  /** Signatures such as ML-DSA do not count, because they cannot be half of a hybrid key exchange. */
+  mentionsPostQuantumKem: boolean;
   hasSyntaxErrors: boolean;
 }
 
@@ -92,7 +93,7 @@ export function emptyFile(path: string, language: LanguageId): SourceFile {
     methods: [],
     fields: new Map(),
     parents: new Map(),
-    mentionsPostQuantum: false,
+    mentionsPostQuantumKem: false,
     hasSyntaxErrors: false,
   };
 }
@@ -140,3 +141,5 @@ export function callExpr(path: string[], args: () => Expr[]): Expr {
 }
 
 export const POST_QUANTUM_NAME = /ML[-_]?KEM|ML[-_]?DSA|SLH[-_]?DSA|KYBER|DILITHIUM|SPHINCS|SNTRUP|NTRU|FRODO|FALCON|\bHQC\b|\bLMS\b|\bXMSS/i;
+/** The names above that agree on a key. */
+export const POST_QUANTUM_KEM = /ML[-_]?KEM|KYBER|SNTRUP|NTRU|FRODO|\bHQC\b/i;
