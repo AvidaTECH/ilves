@@ -1,6 +1,6 @@
 # Phase 0: evaluation of existing scanners
 
-Tests run on 26 December 2026 on an Apple silicon Mac with 24 GB RAM. No Ilves product code exists yet.
+Tests run on 26 December 2026 on an Apple silicon Mac with 24 GB RAM. This page was written before Ilves was built and is not updated. For results of Ilves, see the [benchmark](benchmark.md).
 
 ## Short answer
 
