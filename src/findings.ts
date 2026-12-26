@@ -68,7 +68,17 @@ const AZURE_FIXES: Record<Purpose, string> = {
   unknown: AZURE_NONE + 'Find out what the key is for. ' + AZURE_AES + 'For signatures, plan for ML-DSA (FIPS 204).',
 };
 
-const SERVICE_FIXES: Record<Service, Record<Purpose, string>> = { 'AWS KMS': KMS_FIXES, 'Azure Key Vault': AZURE_FIXES };
+/** Advice for keys in Google Cloud KMS. Every option is named on the Google pages "Key purposes and algorithms" and "Cloud KMS release notes", read on 26 December 2026. */
+const GOOGLE_DSA = 'add a key version with PQ_SIGN_ML_DSA_65, or PQ_SIGN_SLH_DSA_SHA2_128S as a conservative choice. The purpose of the key stays the same. Everyone who verifies must support the new algorithm.';
+const GOOGLE_KEM = 'create a key with the purpose KEY_ENCAPSULATION and ML_KEM_768, ML_KEM_1024 or KEM_XWING to agree on a shared secret, and encrypt the data with AES-256. Google announced these as a preview, so check their status first.';
+const GOOGLE_FIXES: Record<Purpose, string> = {
+  encryption: 'If only callers of Google Cloud KMS decrypt the data, use a symmetric key (ENCRYPT_DECRYPT). If others send you secrets, ' + GOOGLE_KEM + ' To import keys, use a method that starts with HPKE_KEM_ML_KEM, also a preview.',
+  'key-exchange': 'No drop-in replacement. In Google Cloud KMS, ' + GOOGLE_KEM,
+  signature: 'In Google Cloud KMS, ' + GOOGLE_DSA,
+  unknown: 'Find out what the key is for. For signatures in Google Cloud KMS, ' + GOOGLE_DSA + ' For key exchange, ' + GOOGLE_KEM,
+};
+
+const SERVICE_FIXES: Record<Service, Record<Purpose, string>> = { 'AWS KMS': KMS_FIXES, 'Azure Key Vault': AZURE_FIXES, 'Google Cloud KMS': GOOGLE_FIXES };
 
 function severityOf({ purpose, nearPostQuantum }: Detection): Severity {
   return purpose === 'key-exchange' && nearPostQuantum ? 'low' : usualSeverity(purpose);

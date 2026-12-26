@@ -1,7 +1,7 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, EnumConstant, Expr, Method, Param, SourceFile, Variable } from './model.ts';
-import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -191,6 +191,10 @@ class Project {
     if (call.kind === 'call' && setting && KMS_SETTER.test(member) && this.isFrom(file, [], KMS_PACKAGES)) {
       // The argument is often a constant, which checkConstants reads, so an unknown value is not listed here.
       this.checkName(file, call, setting, 'kms', 'AWS KMS ' + member, 'high', true);
+      return;
+    }
+    if (call.kind === 'call' && setting && GOOGLE_SETTER.test(member) && this.isFrom(file, [], GOOGLE_PACKAGES)) {
+      this.checkName(file, call, setting, 'google', 'Google Cloud KMS ' + member, 'high', true);
       return;
     }
     if (api === 'new OctetKeyPairGenerator') {

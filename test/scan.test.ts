@@ -279,6 +279,20 @@ test('a key in Azure Key Vault gets its own rule and honest advice', async () =>
   assert.deepEqual(result.otherCrypto?.uses.filter((use) => use.file === 'A.java').map((use) => use.family).sort(), ['AES', 'SHA-2']);
 });
 
+test('a key in Google Cloud KMS gets its own rule and advice', async () => {
+  const sources = {
+    'A.java': 'import com.google.cloud.kms.v1.CryptoKeyVersion.CryptoKeyVersionAlgorithm; class A { Object a = CryptoKeyVersionAlgorithm.EC_SIGN_P384_SHA384; Object b = CryptoKeyVersionAlgorithm.GOOGLE_SYMMETRIC_ENCRYPTION; }',
+    'B.java': 'class B { enum ImportMethod { RSA_OAEP_3072_SHA256 } Object a = ImportMethod.RSA_OAEP_3072_SHA256; void m(C c) { c.setAlgorithm("RSA_SIGN_PSS_2048_SHA256"); } }',
+  };
+  const result = await scan(project(sources), true);
+  const [finding, ...others] = result.detections.map(toFinding);
+  assert.deepEqual(others, []);
+  assert.equal(finding?.ruleId, 'ILVES-GOOGLECLOUDKMS-ECDSA-SIGNATURE');
+  assert.match(finding?.fix ?? '', /PQ_SIGN_ML_DSA_65/);
+  assert.deepEqual(finding?.recipes, []);
+  assert.deepEqual(result.otherCrypto?.uses.map((use) => use.family).sort(), ['AES', 'SHA-2']);
+});
+
 test('metrics: totals without file names', async () => {
   const { detections, ...rest } = await scan(project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' }), true);
   const text = toMetrics({ version: '1', grade: 'C', ...rest, findings: detections.map(toFinding) }, 'a "b"\\c');
