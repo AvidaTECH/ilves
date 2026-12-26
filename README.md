@@ -110,7 +110,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
-- Reports a syntax error for a few new Java forms, such as code before `super(...)`. It still reads the rest of the file.
+- Reports a syntax error for a few new Java forms, such as code before `super(...)`, and for some rare Kotlin forms. It still reads the rest of the file, but can miss findings near the error.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 
 ## Planned

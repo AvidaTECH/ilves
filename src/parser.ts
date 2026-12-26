@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { Language, Parser, type Node } from 'web-tree-sitter';
 import { readCSharp, splitBranches } from './languages/csharp.ts';
 import { readJava, rewriteNewSyntax } from './languages/java.ts';
-import { hideContextParameters, readKotlin } from './languages/kotlin.ts';
+import { readKotlin } from './languages/kotlin.ts';
+import { rewriteKotlinSyntax } from './languages/kotlin-syntax.ts';
 import type { LanguageId, SourceFile } from './model.ts';
 
 interface Adapter {
@@ -18,7 +19,7 @@ interface Adapter {
 /** To support another language, add its grammar and an adapter here. */
 const ADAPTERS: Record<LanguageId, Adapter> = {
   java: { grammar: 'tree-sitter-java', wasm: 'tree-sitter-java.wasm', read: readJava, split: (text) => [rewriteNewSyntax(text)] },
-  kotlin: { grammar: '@tree-sitter-grammars/tree-sitter-kotlin', wasm: 'tree-sitter-kotlin.wasm', read: readKotlin, split: (text) => [hideContextParameters(text)] },
+  kotlin: { grammar: '@tree-sitter-grammars/tree-sitter-kotlin', wasm: 'tree-sitter-kotlin.wasm', read: readKotlin, split: (text) => [rewriteKotlinSyntax(text)] },
   csharp: { grammar: 'tree-sitter-c-sharp', wasm: 'tree-sitter-c_sharp.wasm', read: readCSharp, split: splitBranches },
 };
 

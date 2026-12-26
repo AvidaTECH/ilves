@@ -16,7 +16,9 @@ const isTypeName = (name: string | undefined): boolean => /^[A-Z]/.test(name ?? 
 /** Kotlin has no 'new'. A capital letter means a constructor, except in calls such as Algorithm.RSA256(key). */
 const createsObject = (path: string[]): boolean => isTypeName(path.at(-1)) && !(isTypeName(path.at(-2)) && /^[A-Z0-9_]+$/.test(path.at(-1) ?? ''));
 const simpleType = (node: Node | undefined): string => (node ? (node.text.replace(/<.*$/s, '').replace(/[?\s()]/g, '').split('.').pop() ?? '') : '');
-const nameOf = (node: Node): string => (node.childForFieldName('name') ?? childOf(node, 'identifier'))?.text ?? '';
+/** A name may stand between backticks. */
+const plain = (name: string | undefined): string => (name ?? '').replaceAll('`', '');
+const nameOf = (node: Node): string => plain((node.childForFieldName('name') ?? childOf(node, 'identifier'))?.text);
 const operatorOf = (node: Node): string => node.children.find((child) => child && !child.isNamed)?.text ?? '';
 
 /** The expression after '=', if there is one. */
@@ -24,9 +26,6 @@ function valueOf(node: Node): Node | undefined {
   const equals = node.children.findIndex((child) => child?.type === '=');
   return equals < 0 ? undefined : node.children.slice(equals + 1).find((child): child is Node => child !== null && child.isNamed && !child.isExtra);
 }
-
-const CONTEXT_PARAMETERS =
-  /^[ \t]*context[ \t]*\((?:[^()]|\([^()]*\))*\)(?=\s*(?:@|(?:fun|val|var|public|private|protected|internal|override|suspend|operator|infix|inline|abstract|open|final|tailrec|actual|expect)\b))/gm;
 
 /** Kotlin puts functions outside any class into a class named after the file. */
 function topLevelClass(root: Node, path: string): string {
@@ -36,14 +35,6 @@ function topLevelClass(root: Node, path: string): string {
   }
   const base = (path.split('/').pop() ?? '').replace(/\.kts?$/i, '').replace(/\W/g, '_');
   return base.charAt(0).toUpperCase() + base.slice(1) + 'Kt';
-}
-
-/**
- * Blanks out context parameters, as in 'context(log: Logger) fun run()'. The grammar does not know them and would lose
- * the code around them. Line numbers stay the same.
- */
-export function hideContextParameters(text: string): string {
-  return text.replace(CONTEXT_PARAMETERS, (match) => match.replace(/[^\r\n]/g, ' '));
 }
 
 export function readKotlin(root: Node, path: string): SourceFile {
@@ -61,13 +52,13 @@ export function readKotlin(root: Node, path: string): SourceFile {
       case undefined:
         return [];
       case 'identifier':
-        return shortNames.get(node.text) ?? [node.text];
+        return shortNames.get(node.text) ?? [plain(node.text)];
       case 'this_expression':
       case 'super_expression':
         return ['this'];
       case 'navigation_expression': {
         const [object, member] = [node.namedChild(0), named(node).at(-1)];
-        return [...pathOf(object), member?.type === 'identifier' && named(node).length > 1 ? member.text : '?'];
+        return [...pathOf(object), member?.type === 'identifier' && named(node).length > 1 ? plain(member.text) : '?'];
       }
       case 'parenthesized_expression':
         return pathOf(node.namedChild(0));
