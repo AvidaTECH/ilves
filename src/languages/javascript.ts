@@ -60,6 +60,9 @@ function importedModule(from: string, source: string): string {
   return moduleName(parts.join('/'));
 }
 
+/** Packed libraries are not always named '.min.js'. Code that people write has short lines. */
+export const isMinified = (text: string): boolean => text.length > 20_000 && text.length / text.split('\n').length > 500;
+
 /** The grammar does not know 'export type * from', which only passes on types. The text keeps its length, so positions stay right. */
 export const rewriteScript = (text: string): string => text.replace(/^(\s*export )type(?= +\*)/gm, '$1    ');
 

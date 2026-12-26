@@ -42,7 +42,7 @@ Use the global install, not `npx`. `npx` runs a copy of `ilves` from the project
 | 1 | Findings at or above `--fail-on` |
 | 2 | Could not scan, or could not read any code. With `--strict` also when code was skipped or only partly read. |
 
-Use `--strict` when a pull request must not be able to hide code, for example in a file that is too large to read. The JSON report names these files.
+Use `--strict` when a pull request must not be able to hide code, for example in a file that is too large to read. The JSON report names these files. Minified JavaScript and folders such as `node_modules` and `dist` are left out without a warning, so review changes there yourself.
 
 The reports are written before the build fails, so you can still save them.
 

@@ -15,7 +15,7 @@ The grade is a quick summary of what Ilves found in source code. **It is not a s
 - Files that were skipped or only partly read turn an A into a B, because they could contain anything. The report counts them and the JSON report names them.
 - A project with JavaScript or TypeScript files outside test code gets a B at best for now. Support for these languages is early and misses many uses, see the [benchmark](benchmark.md#javascript-and-typescript). These files do not lower any other grade, and `--strict` does not count them.
 - There is no grade when no supported source files were found, or when none could be read. In the second case the exit code is 2.
-- Build output and tool folders such as `target`, `build` and `node_modules` are left out and not counted as skipped. Symbolic links are not followed.
+- Build output and tool folders such as `target`, `build` and `node_modules` are left out and not counted as skipped. The same is true for minified JavaScript, which Ilves knows by its name or its very long lines. Symbolic links are not followed.
 - Large projects usually have more findings, so do not compare projects by grade alone.
 - Ilves reads source code only. It does not see dependencies, configuration or TLS settings. An A does not mean a system is quantum-safe.
 - Crypto listed with `--all-crypto`, such as AES and MD5, does not change the grade.
