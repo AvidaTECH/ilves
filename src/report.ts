@@ -31,7 +31,7 @@ export function toText(report: Report, showAll: boolean): string {
   const inTests = report.findings.length - main.length;
   const lines: string[] = [];
   const skipped = 'Skipped: ' + plural(report.skipped.length, 'path') + ' too large, too complex or unreadable. See the JSON report.';
-  if (report.grade === null) return report.skipped.length > 0 ? 'Could not read any code.\n' + skipped + '\n' : 'No Java, Kotlin, C#, JavaScript or TypeScript files found.\n';
+  if (report.grade === null) return report.skipped.length > 0 ? 'Could not read any code.\n' + skipped + '\n' : 'No Java, Kotlin, C#, JavaScript, TypeScript or Go files found.\n';
   lines.push('Quantum readiness: ' + report.grade, '');
   // One line of code can have several findings.
   const codeLines = new Set(main.map((finding) => finding.file + ':' + finding.line)).size;
@@ -59,7 +59,7 @@ export function toText(report: Report, showAll: boolean): string {
   if (report.filesWithSyntaxErrors.length > 0) lines.push('Partly read: ' + plural(report.filesWithSyntaxErrors.length, 'file') + ' with syntax errors.');
   if (report.skipped.length > 0) lines.push(skipped);
   if (report.grade === 'B' && notFullyRead(report) > 0) lines.push('Not all code was read, so the grade cannot be an A.');
-  if (report.earlySupportFiles > 0) lines.push('Support for JavaScript and TypeScript is early and misses many uses' + (report.grade === 'B' ? ', so the grade cannot be an A.' : '.'));
+  if (report.earlySupportFiles > 0) lines.push('Support for JavaScript, TypeScript and Go is early and misses many uses' + (report.grade === 'B' ? ', so the grade cannot be an A.' : '.'));
   lines.push(GRADE_NOTE);
   return lines.join('\n') + '\n';
 }

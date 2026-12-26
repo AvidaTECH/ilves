@@ -4,7 +4,7 @@
     <img src="assets/ilves-icon-black.svg" alt="Ilves lynx icon" width="128">
   </picture>
   <h1>Ilves</h1>
-  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeScript code, and get tested code to replace it.</strong></p>
+  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript, TypeScript and Go code, and get tested code to replace it.</strong></p>
   <p>
     <a href="#quick-start">Quick start</a> ·
     <a href="#fix-examples">Fix examples</a> ·
@@ -22,12 +22,12 @@
 
 Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
 
-- **Gives you tested replacement code.** Complete Java, .NET and Node.js programs for ML-KEM and ML-DSA. Each one is run on every pull request.
+- **Gives you tested replacement code.** Complete Java, .NET, Node.js and Go programs for ML-KEM and ML-DSA. Each one is run on every pull request.
 - **Follows your code.** Finds algorithms passed through constants, helper methods and constructors in other files.
 - **Stays private.** No account and no telemetry. Your code stays on your machine and is never built or run.
 - **Fits your pipeline.** One command, clear exit codes, and SARIF, CycloneDX and JSON reports.
 
-> **Not in the npm version yet:** JavaScript, TypeScript and Google Cloud KMS. They come with version 0.4.0. Version 0.3.2 reads Java, Kotlin and C#.
+> **Not in the npm version yet:** JavaScript, TypeScript, Go and Google Cloud KMS. They come with version 0.4.0. Version 0.3.2 reads Java, Kotlin and C#.
 
 ## Quick start
 
@@ -85,6 +85,7 @@ RSA, DSA, Diffie-Hellman, ECDH (also as DHKEM), ECDSA, EdDSA, X25519/X448 and El
 | Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security, AWS KMS, Azure Key Vault, Google Cloud KMS |
 | C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt, AWS KMS, Azure Key Vault, Google Cloud KMS |
 | JavaScript, TypeScript | Node.js crypto, Web Crypto, jsonwebtoken, jose, jws, express-jwt, passport-jwt, fast-jwt, @nestjs/jwt, node-forge, node-rsa, elliptic, noble, TweetNaCl, libsodium, OpenPGP.js, node-saml, samlify, jsrsasign, ssh2, sshpk, web-push, jwks-rsa, google-auth-library, Firebase Admin, GitHub App logins, SimpleWebAuthn, @peculiar/x509, PKI.js, nodemailer DKIM, acme-client, ethers, viem, AWS KMS, Azure Key Vault, Google Cloud KMS |
+| Go | Standard library (`crypto/...`), golang.org/x/crypto, golang-jwt, go-jose, jwx, decred secp256k1, btcec, go-ethereum crypto, CIRCL (Ed25519, Ed448, X25519, X448, HPKE), Google Tink, AWS KMS, Azure Key Vault, Google Cloud KMS |
 
 For AWS KMS, Azure Key Vault and Google Cloud KMS, Ilves reads the key types and algorithms named in your code. It does not connect to your cloud account. For Azure it knows the current libraries (`com.azure` and `Azure.Security.KeyVault.Keys`), not the retired ones.
 
@@ -96,12 +97,12 @@ Test code is counted separately. AES, SHA-2, MD5 and others are not findings, be
 npx ilves recipe java-encrypt
 ```
 
-| Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle | Node.js 24.7+ |
-|---|---|---|---|---|---|
-| RSA encryption, with ML-KEM | `java-encrypt` | `java-encrypt-bouncycastle` | `dotnet-encrypt` | `dotnet-bouncycastle` | `node-encrypt` |
-| Signatures, with ML-DSA | `java-sign` | `java-sign-bouncycastle` | `dotnet-sign` | `dotnet-bouncycastle` | `node-sign` |
+| Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle | Node.js 24.7+ | Go 1.27+ |
+|---|---|---|---|---|---|---|
+| RSA encryption, with ML-KEM | `java-encrypt` | `java-encrypt-bouncycastle` | `dotnet-encrypt` | `dotnet-bouncycastle` | `node-encrypt` | `go-encrypt` |
+| Signatures, with ML-DSA | `java-sign` | `java-sign-bouncycastle` | `dotnet-sign` | `dotnet-bouncycastle` | `node-sign` | `go-sign` |
 
-Every example is run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer. The Node.js examples are for servers, not browsers.
+Every example is run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer. The Node.js examples are for servers, not browsers. The Go encryption example uses ML-KEM together with X25519 (HPKE with X-Wing, still a draft standard).
 
 Kotlin code can use the Java examples. They show the new crypto. They do not migrate existing keys, stored data or protocols.
 
@@ -109,7 +110,7 @@ Kotlin code can use the Java examples. They show the new crypto. They do not mig
 
 | A | B | C | D | F |
 |---|---|---|---|---|
-| Nothing found, all checked | Possible hybrids, unchecked calls, unread files or JavaScript only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
+| Nothing found, all checked | Possible hybrids, unchecked calls, unread files, or JavaScript or Go only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
 
 The grade is a summary of what Ilves found in code, not a security certification. See [how it works](docs/grading.md).
 
@@ -120,6 +121,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 - Reports a syntax error for a few new Java forms, such as code before `super(...)`, and for some rare Kotlin forms. It still reads the rest of the file, but can miss findings near the error.
 - Support for JavaScript and TypeScript is early. In our last test on unseen code, Ilves found 17 of 111 places in product code. A project with these languages gets a B at best for now.
 - In JavaScript, the key often decides the algorithm, as in `createSign('sha256')`. Ilves then reports "RSA or elliptic-curve". It does not read code inside `.vue`, `.svelte` or HTML files, minified files, or import shortcuts such as `@/keys`.
+- Support for Go is early. It found 14 of 20 places in the first run of an independent test, but it has not had a blind test on real projects yet. So a Go project also gets a B at best. When only the key decides the algorithm, as in `x509.ParsePKCS8PrivateKey` or `crypto.Signer`, and Ilves cannot see its type, the call is listed as not checked. Ilves needs the `go.mod` file to follow names into other packages of the project. It does not know which types implement an interface.
 - Does not know when ML-DSA is combined with RSA or an elliptic curve in one signature. The older part can be reported as if it stood alone.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 

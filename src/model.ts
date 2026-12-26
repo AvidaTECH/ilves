@@ -7,7 +7,7 @@ export type Expr =
   /** 'created' marks a new object, as in 'new KeyParams()'. */
   | { k: 'call'; path: string[]; created?: boolean }
   /** A value such as { algorithm: 'RS256' }. The name '...' stands for all the properties of another object. */
-  | { k: 'object'; props: { name: string; value: Expr }[]; line: number }
+  | { k: 'object'; props: { name: string; value: Expr }[]; line: number; type?: string }
   /** One property of an object. The name '*' stands for any of them. */
   | { k: 'prop'; of: Expr; name: string }
   | { k: 'unknown' };
@@ -71,14 +71,18 @@ export interface Ref {
   line: number;
   /** True when the name is only compared or matched, not used. */
   compared: boolean;
+  /** The line of the call around this name. */
+  within?: number;
+  /** Names in the same list or table have the same number. */
+  list?: number;
 }
 
-export type LanguageId = 'java' | 'kotlin' | 'csharp' | 'javascript' | 'typescript';
+export type LanguageId = 'java' | 'kotlin' | 'csharp' | 'javascript' | 'typescript' | 'go';
 
 /** Languages on the same platform use the same crypto libraries, so they share their rules. */
-export type Platform = 'jvm' | 'dotnet' | 'node';
+export type Platform = 'jvm' | 'dotnet' | 'node' | 'go';
 
-const PLATFORMS: Record<LanguageId, Platform> = { java: 'jvm', kotlin: 'jvm', csharp: 'dotnet', javascript: 'node', typescript: 'node' };
+const PLATFORMS: Record<LanguageId, Platform> = { java: 'jvm', kotlin: 'jvm', csharp: 'dotnet', javascript: 'node', typescript: 'node', go: 'go' };
 
 export interface SourceFile {
   path: string;

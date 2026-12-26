@@ -7,16 +7,19 @@
 | [Java and C#](#java-and-c) | **76/86** | 86/86 |
 | [Kotlin](#kotlin), algorithm written in the code | **60/67** | 64/67 |
 | [Nimbus JOSE classes](#nimbus-jose-classes), outside test code | **29/37** | 37/37 |
+| [Independent Go test](#independent-go-test), quantum-vulnerable crypto | **14/20** | 16/20 |
+| [Independent Go test](#independent-go-test), all crypto | **44/70** | 63/70 |
 | [JavaScript and TypeScript](#javascript-and-typescript), third round | **17/111** | 47/111 |
 
 - **First run:** Ilves had never seen this code or its answers. Use these numbers to judge how it will do on your code.
 - **Now:** a new run on 26 December 2026 with commit `918019c`, which is newer than version 0.3.2. We had seen the answers when we made the changes, so these numbers only show what was fixed.
-- The JavaScript numbers come from a later run on the same day, with the fixes described below.
-- The independent test had no false alarms in either run.
+- The JavaScript and Go numbers come from later runs on the same day, with the fixes described below.
+- The independent tests had no false alarms in any run.
 
 Details of each test:
 
 - [Independent Java test](#independent-java-test), written by someone else, with 13 other scanners
+- [Independent Go test](#independent-go-test), from the same author, with 10 other scanners
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
 - [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
@@ -54,6 +57,31 @@ The benchmark counts all crypto. Ilves reports only what a quantum computer can 
 **After following Java records and default values:** 19 of 20 for quantum-vulnerable crypto and 67 of 79 for all crypto (now 69), still with no false alarms. This was also written after seeing the answers. On 16 real projects from the tests below, the change lost no finding and added none, so these patterns are rare there.
 
 In the first run Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
+
+## Independent Go test
+
+The Go part of the same benchmark, [groundtruth-pqc](https://github.com/staraysiv/groundtruth-pqc) at commit `ad9c756`: 66 short Go programs. Run on 26 December 2026. The Go support of Ilves was written without looking at these programs, and this is its first run on them. The other scores are the results stored in that repo; we did not run those tools again.
+
+| Scanner | Quantum-vulnerable crypto, found | False alarms | All crypto, found | F1 for all crypto |
+|---|---|---|---|---|
+| **Ilves, first run** | **14/20** | 0 | 44/70 | 77% |
+| cryptosweep | 10/20 | 0 | 15/70 | 35% |
+| Open Quantum Secure | 9/20 | 0 | 22/70 | 48% |
+| PQBlocks | 9/20 | 1 | 34/70 | 60% |
+| CryptoScan | 9/20 | 5 | 38/70 | 66% |
+| cipherscope | 8/20 | 0 | 27/70 | 56% |
+| Regex baseline | 6/20 | 4 | 19/70 | 39% |
+| qcbom-scanner | 4/20 | 0 | 4/70 | 11% |
+| pqc-cbom-scan | 3/20 | 0 | 24/70 | 48% |
+| PQSwitch | 2/20 | 0 | 10/70 | 25% |
+| Semgrep | 1/20 | 0 | 6/70 | 16% |
+
+- **The first view is our own cut**, as in the Java test. All crypto was counted with `--all-crypto`.
+- **It is small.** Short programs are easier to read than real projects. Go has not had a blind test on real projects yet.
+
+**After the first run** we added SSH settings written as text, Google Tink, more of CIRCL, and imports without a package name. The result is now 16 of 20 and 63 of 70, still with no false alarms. We had seen the answers, so this only shows what was fixed. On three real projects (dex, certificates and sops) the change added no finding and lost none.
+
+**Still missed:** three of the other four are X25519 inside a hybrid with ML-KEM. Ilves leaves these out on purpose, because the ML-KEM half protects the data. The last one is a TLS setting that is chosen when the program runs.
 
 ## Java and C#
 

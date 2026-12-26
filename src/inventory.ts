@@ -104,15 +104,17 @@ export const OTHER_NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'crypto', member: 'createCipheriv', packages: ['crypto'], arg: 0, kind: 'secret' },
     { type: 'crypto', member: 'createDecipheriv', packages: ['crypto'], arg: 0, kind: 'secret' },
   ],
+  go: [],
 };
 
 /** A helper that returns one of the types below must be in a file that uses these packages: 'Mac' can also be a network address. */
-export const OTHER_PACKAGES: Record<Platform, string[]> = { jvm: JCA, dotnet: [...NET, ...BC_NET], node: ['crypto'] };
+export const OTHER_PACKAGES: Record<Platform, string[]> = { jvm: JCA, dotnet: [...NET, ...BC_NET], node: ['crypto'], go: [] };
 
 export const OTHER_RETURNED_KIND: Record<Platform, Record<string, NameKind>> = {
   jvm: { MessageDigest: 'hash', Mac: 'mac', KeyGenerator: 'secret', SecretKeyFactory: 'secret' },
   dotnet: { HashAlgorithm: 'hash', IDigest: 'hash', IMac: 'mac', SymmetricAlgorithm: 'secret' },
   node: {},
+  go: {},
 };
 
 /** A type whose name, or whose 'means' text, says which algorithm it is. */
@@ -193,6 +195,7 @@ export const OTHER_CONSTRUCTORS: Record<Platform, Map<string, OtherType>> = {
     ...types(['Azure.Security.KeyVault.Keys'], [['createoctkeyoptions', 'AES']]),
   ]),
   node: new Map(),
+  go: new Map(),
 };
 
 /** Static calls, keyed by type. An empty member list means any member. */
@@ -237,6 +240,7 @@ export const OTHER_STATIC: Record<Platform, Map<string, OtherType & { members: s
     ['crypto-js', 'DES', 'DES', 'encrypt decrypt'],
     ['crypto-js', 'RC4', 'RC4', 'encrypt decrypt'],
   ]),
+  go: new Map(),
 };
 
 function statics(entries: [string, string, string, string][]): Map<string, OtherType & { members: string[] }> {
@@ -252,6 +256,7 @@ export const NAMED_BY_MEMBER: Record<Platform, { type: string; packages: string[
   ],
   dotnet: [],
   node: [{ type: 'crypto-js', packages: ['crypto-js'] }],
+  go: [],
 };
 
 export const OTHER_CONSTANTS: Record<Platform, ConstantRule[]> = {
@@ -266,4 +271,57 @@ export const OTHER_CONSTANTS: Record<Platform, ConstantRule[]> = {
   ],
   dotnet: [...JWT_CONSTANTS.dotnet, { holder: 'JweEncryption', packages: ['Jose'] }, { holder: 'HashAlgorithmName', packages: NET }],
   node: [],
+  go: [],
 };
+
+const X = 'golang.org/x/crypto/';
+
+const CIRCL = 'github.com/cloudflare/circl/';
+const TINK = 'github.com/tink-crypto/tink-go/';
+
+/** Go functions and constants by import path, and what they mean. An empty text means that the name says it. Checked with 'go doc' of Go 1.27.4 and on pkg.go.dev. */
+const GO_OTHER: Record<string, [RegExp, string][]> = {
+  crypto: [[/^(MD[45]|SHA|RIPEMD|BLAKE)/, '']],
+  'crypto/tls': [[/^TLS_/, '']],
+  'crypto/aes': [[/^NewCipher$/, 'AES']],
+  'crypto/des': [[/^NewCipher$/, 'DES'], [/^NewTripleDESCipher$/, '3DES']],
+  'crypto/rc4': [[/^NewCipher$/, 'RC4']],
+  'crypto/md5': [[/^(New|Sum)$/, 'MD5']],
+  'crypto/sha1': [[/^(New|Sum)$/, 'SHA1']],
+  'crypto/sha256': [[/^(New|Sum)/, 'SHA256']],
+  'crypto/sha512': [[/^(New|Sum)/, 'SHA512']],
+  'crypto/sha3': [[/^(New|Sum)/, 'SHA3']],
+  'crypto/hmac': [[/^New$/, 'HMAC']],
+  'crypto/hkdf': [[/^(Key|Extract|Expand)$/, 'HKDF']],
+  'crypto/pbkdf2': [[/^Key$/, 'PBKDF2']],
+  'crypto/mlkem': [[/^(Generate|New)/, 'ML-KEM']],
+  'crypto/mldsa': [[/^(GenerateKey|New|Verify)/, 'ML-DSA']],
+  'crypto/hpke': [[/^MLKEM/, 'ML-KEM'], [/^AES/, 'AES'], [/^ChaCha/, 'CHACHA20']],
+  [X + 'bcrypt']: [[/^(GenerateFromPassword|CompareHashAndPassword)$/, 'BCRYPT']],
+  [X + 'scrypt']: [[/^Key$/, 'SCRYPT']],
+  [X + 'argon2']: [[/^(ID)?Key$/, 'ARGON2']],
+  [X + 'chacha20poly1305']: [[/^New/, 'CHACHA20']],
+  [X + 'hkdf']: [[/^(New|Extract|Expand)$/, 'HKDF']],
+  [X + 'pbkdf2']: [[/^Key$/, 'PBKDF2']],
+  [X + 'sha3']: [[/^(New|Sum)/, 'SHA3']],
+  [X + 'blake2b']: [[/^(New|Sum)/, 'BLAKE2']],
+  [X + 'blake2s']: [[/^(New|Sum)/, 'BLAKE2']],
+  [X + 'md4']: [[/^New$/, 'MD4']],
+  [X + 'ripemd160']: [[/^New$/, 'RIPEMD160']],
+  [X + 'blowfish']: [[/^New/, 'BLOWFISH']],
+  [X + 'twofish']: [[/^NewCipher$/, 'TWOFISH']],
+  [X + 'ssh']: [[/^((Insecure)?(Cipher|HMAC)|(Insecure)?KeyExchange|(KeyAlgo|CertAlgo)MLDSA|FingerprintLegacyMD5$)/, '']],
+  ...Object.fromEntries([512, 768, 1024].map((size): [string, [RegExp, string][]] => [CIRCL + 'kem/mlkem/mlkem' + size, [[/^(GenerateKeyPair|NewKeyFromSeed|Scheme)$/, 'ML-KEM']]])),
+  ...Object.fromEntries([44, 65, 87].map((size): [string, [RegExp, string][]] => [CIRCL + 'sign/mldsa/mldsa' + size, [[/^(GenerateKey|NewKeyFromSeed|SignTo|Verify|Scheme)$/, 'ML-DSA']]])),
+  [CIRCL + 'kem/hybrid']: [[/KYBER|MLKEM/i, 'ML-KEM']],
+  [CIRCL + 'hpke']: [[/^KEM_X25519_KYBER|^KEM_XWING$/, 'ML-KEM'], [/^AEAD_/, '']],
+  ...Object.fromEntries(['aead', 'daead', 'mac', 'prf', 'streamingaead'].map((pkg): [string, [RegExp, string][]] => [TINK + pkg, [[/KeyTemplate$/, '']]])),
+  [TINK + 'hybrid']: [[/Template$/, '']],
+  [TINK + 'signature/mldsa']: [[/^New(Parameters|PrivateKey|PublicKey)/, 'ML-DSA']],
+  [TINK + 'hybrid/hpke']: [[/^ML_KEM|^X_WING$/, 'ML-KEM']],
+};
+
+export function classifyGoCall(pkg: string, name: string): OtherAlgorithm[] {
+  const means = Object.hasOwn(GO_OTHER, pkg) ? GO_OTHER[pkg]?.find(([pattern]) => pattern.test(name))?.[1] : undefined;
+  return means === undefined ? [] : classifyOther(means || name);
+}

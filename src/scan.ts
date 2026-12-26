@@ -5,7 +5,7 @@ import { readFiles } from './read.ts';
 
 export interface ScanResult {
   filesScanned: number;
-  /** JavaScript and TypeScript files outside test code. Support for them is early, so they limit the grade. */
+  /** JavaScript, TypeScript and Go files outside test code. Support for them is early, so they limit the grade. */
   earlySupportFiles: number;
   filesWithSyntaxErrors: string[];
   skipped: SkippedFile[];
@@ -28,7 +28,7 @@ export async function scan(root: string, allCrypto = false): Promise<ScanResult>
   const outsideTests = (items: Unresolved[]): Unresolved[] => items.filter((item) => !isTestPath(item.file));
   return {
     filesScanned: new Set(sources.map((source) => source.path)).size,
-    earlySupportFiles: new Set(sources.filter((source) => source.platform === 'node' && !isTestPath(source.path)).map((source) => source.path)).size,
+    earlySupportFiles: new Set(sources.filter((source) => (source.platform === 'node' || source.platform === 'go') && !isTestPath(source.path)).map((source) => source.path)).size,
     filesWithSyntaxErrors: [...new Set(sources.filter((source) => source.hasSyntaxErrors).map((source) => source.path))],
     skipped,
     detections: detections.map((detection) => ({ ...detection, inTests: isTestPath(detection.file) })),

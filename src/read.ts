@@ -28,10 +28,10 @@ export async function fileReader(root: string, languages: LanguageId[]): Promise
   const buffer = Buffer.alloc(MAX_FILE_BYTES);
   return async (files) => {
     const results: Parsed[] = [];
-    for (const { path, language } of files) {
+    for (const { path, language, folder } of files) {
       const text = await readSource(root, path, buffer);
       try {
-        const parsed = text === null ? [] : read(text, path, language);
+        const parsed = text === null ? [] : read(text, path, language, folder);
         results.push(parsed.length > 0 ? parsed : 'unreadable');
       } catch {
         results.push('too complex');
