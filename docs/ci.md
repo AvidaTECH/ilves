@@ -63,7 +63,9 @@ The metrics contain the project name, which is the name of the scanned folder, a
 | `ilves_other_crypto`, with `--all-crypto` | `algorithm`, `weak` |
 | `ilves_info` | `version` |
 
-[`examples/grafana/ilves-dashboard.json`](../examples/grafana/ilves-dashboard.json) is an example dashboard to import. We have not opened it in a running Grafana yet.
+[`examples/grafana/ilves-dashboard.json`](../examples/grafana/ilves-dashboard.json) is an example dashboard. In Grafana, choose Dashboards, New, Import, and upload the file. It uses your default Prometheus data source, and you can choose another one at the top.
+
+Tested on 26 December 2026 with Grafana 12.1.0 and Prometheus 3.5.0. With four projects, every panel showed the same totals as the Ilves reports. Prometheus read the files from a web server in this test. We have not tested the Pushgateway command above.
 
 ## SonarQube
 
