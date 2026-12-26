@@ -25,9 +25,69 @@ Replace `<commit ID>` with the full commit ID of a [release](https://github.com/
 
 To show results under Security, upload the SARIF file with `github/codeql-action/upload-sarif`.
 
+## GitLab
+
+This job needs Ilves 0.4.0 or newer, which is not on npm yet.
+
+```yaml
+ilves:
+  stage: test
+  image: node:24-alpine
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm install --global --ignore-scripts ilves@0.4.0
+    - ilves scan . --code-quality gl-code-quality.json --cbom ilves.cbom.json
+  artifacts:
+    when: always
+    paths:
+      - gl-code-quality.json
+      - ilves.cbom.json
+    reports:
+      codequality: gl-code-quality.json
+```
+
+- **Every GitLab plan** shows the findings in the merge request. GitLab compares them with the default branch, so the job has to run there too. The pipeline page shows them from the Premium plan.
+- To stop a merge request, add `--fail-on high` or `--strict`.
+- Run Ilves from the top folder of the repository, so that the file paths match.
+
+### Security reports (Ultimate plan)
+
+GitLab can also read the SARIF report into its security pages. The GitLab documentation asks for the Ultimate plan and GitLab 19.2, or 18.11 with a feature flag. Add these lines:
+
+```yaml
+  script:
+    - npm install --global --ignore-scripts ilves@0.4.0
+    - ilves scan . --sarif ilves.sarif
+  artifacts:
+    reports:
+      sarif: ilves.sarif
+```
+
+GitLab reads this report only when the job succeeds, also with `allow_failure`. So do not use `--fail-on` in this job. Use a second job for that.
+
+### Without internet access
+
+With an npm mirror, such as Nexus or Artifactory, set its address as a variable of the job. An `.npmrc` file of the scanned project is not used for a global install.
+
+```yaml
+  variables:
+    NPM_CONFIG_REGISTRY: https://npm.example.com/
+```
+
+Without a mirror, build an image once, push it to your own registry and use it as the `image` of the job. Then leave out the `npm install` line. The scan itself needs no network.
+
+```dockerfile
+FROM node:24-alpine
+RUN npm install --global --ignore-scripts ilves@0.4.0
+```
+
+**What we tested on 26 December 2026:** the commands in the `node:24-alpine` image, an install through an npm mirror, and a scan in an own image with the network turned off. We checked both reports against the format in the GitLab documentation. We have not run the job on GitLab yet.
+
 ## Other CI systems
 
-GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
+Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
 npm install --global ilves@0.3.2

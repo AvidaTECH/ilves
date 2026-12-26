@@ -226,6 +226,41 @@ test('code that was not read never gets an A or a silent pass', () => {
   assert.equal(run({ 'C.java': rsa, 'A.java': broken }, '--strict', '--fail-on', 'medium').status, 1);
 });
 
+test('GitLab reports have the fields that GitLab documents', () => {
+  const sign = 'Signature.getInstance("SHA256withRSA");';
+  const source = (before: string) => before + 'import java.security.*; class A { void m() throws Exception {\n' + sign + '\n' + sign + '\nKeyAgreement.getInstance("ECDH"); } }';
+  const reports = (files: Record<string, string>) => {
+    const root = project(files);
+    spawnSync(process.execPath, [cli, 'scan', '.', '--code-quality', 'quality.json', '--sarif', 'out.sarif'], { cwd: root });
+    return { quality: readFileSync(join(root, 'quality.json'), 'utf8'), sarif: JSON.parse(readFileSync(join(root, 'out.sarif'), 'utf8')) };
+  };
+  const { quality, sarif } = reports({ 'src/my app/A.java': source(''), 'src/test/java/B.java': source('') });
+  const issues = JSON.parse(quality) as { description: string; check_name: string; fingerprint: string; severity: string; location: { path: string; lines: { begin: number } } }[];
+  // GitLab does not accept a byte order mark, and wants relative paths without './'.
+  assert.equal(quality[0], '[');
+  assert.deepEqual(issues.map((issue) => [issue.check_name, issue.severity, issue.location.path, issue.location.lines.begin]), [
+    ['ILVES-RSA-SIGNATURE', 'major', 'src/my app/A.java', 2],
+    ['ILVES-RSA-SIGNATURE', 'major', 'src/my app/A.java', 3],
+    ['ILVES-ECDH-KEY-EXCHANGE', 'critical', 'src/my app/A.java', 4],
+  ]);
+  assert.ok(issues.every((issue) => issue.description.length > 0));
+  // GitLab shows findings with the same fingerprint once. Moving code must not change it.
+  const fingerprints = issues.map((issue) => issue.fingerprint);
+  assert.equal(new Set(fingerprints).size, 3);
+  const moved = JSON.parse(reports({ 'src/my app/A.java': source('// new line\n') }).quality) as typeof issues;
+  assert.deepEqual(moved.map((issue) => issue.fingerprint), fingerprints);
+  assert.equal(reports({ 'A.java': 'class A {}' }).quality, '[]\n');
+
+  const [run] = sarif.runs;
+  assert.deepEqual([sarif.version, run.tool.driver.name, typeof run.tool.driver.version, typeof run.tool.driver.informationUri], ['2.1.0', 'Ilves', 'string', 'string']);
+  const rules = new Set(run.tool.driver.rules.map((rule: { id: string }) => rule.id));
+  for (const result of run.results) {
+    const { artifactLocation, region } = result.locations[0].physicalLocation;
+    assert.ok(rules.has(result.ruleId) && region.startLine > 0 && result.message.text.length <= 2048);
+    assert.equal(artifactLocation.uri, 'src/my%20app/A.java');
+  }
+});
+
 test('command line: exit codes and reports', () => {
   const root = project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' });
   const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });

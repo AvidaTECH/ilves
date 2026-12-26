@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
+import { toCodeQuality } from './gitlab.ts';
 import { gradeOf, notFullyRead } from './grade.ts';
 import { writeReport } from './output.ts';
 import { projectName, toMetrics } from './metrics.ts';
@@ -21,6 +22,7 @@ Finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeSc
 Options:
   --json <file>          Write a JSON report
   --sarif <file>         Write a SARIF report for code scanning tools
+  --code-quality <file>  Write a Code Quality report for GitLab merge requests
   --cbom <file>          Write a CycloneDX 1.6 list of the algorithms found
   --metrics <file>       Write totals for Prometheus and Grafana
   --fail-on <severity>   Exit with code 1 at this severity or higher: high, medium, low
@@ -43,6 +45,7 @@ async function main(): Promise<number> {
     options: {
       json: { type: 'string' },
       sarif: { type: 'string' },
+      'code-quality': { type: 'string' },
       cbom: { type: 'string' },
       metrics: { type: 'string' },
       'fail-on': { type: 'string' },
@@ -73,6 +76,7 @@ async function main(): Promise<number> {
   const report = await scanTarget(target, values['all-crypto']);
   if (values.json) await writeReport(values.json, toJson(report));
   if (values.sarif) await writeReport(values.sarif, toSarif(report));
+  if (values['code-quality']) await writeReport(values['code-quality'], toCodeQuality(report));
   if (values.cbom) await writeReport(values.cbom, toCbom(report));
   if (values.metrics) await writeReport(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
   process.stdout.write(toText(report, values.all));
