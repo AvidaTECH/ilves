@@ -25,6 +25,7 @@ const FAMILY_NAMES: Record<Family, string> = {
   EdDSA: 'EdDSA (Ed25519/Ed448)',
   XDH: 'X25519/X448',
   ElGamal: 'ElGamal',
+  Classical: 'RSA or elliptic-curve',
 };
 
 const EXPLANATIONS: Record<Purpose, string> = {

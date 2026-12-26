@@ -5,6 +5,10 @@ export type Expr =
   | { k: 'concat'; parts: Expr[] }
   | { k: 'alt'; options: Expr[] }
   | { k: 'call'; path: string[] }
+  /** A value such as { algorithm: 'RS256' }. The name '...' stands for all the properties of another object. */
+  | { k: 'object'; props: { name: string; value: Expr }[]; line: number }
+  /** One property of an object. The name '*' stands for any of them. */
+  | { k: 'prop'; of: Expr; name: string }
   | { k: 'unknown' };
 
 export interface Value {
@@ -34,6 +38,8 @@ export interface Method {
   returns: string;
   /** True for a function that can be called on a value of another type, as in Kotlin. */
   extension?: boolean;
+  /** The function around this one, whose variables can be used here, as in JavaScript. */
+  outer?: Method;
   locals: Map<string, Variable>;
   results: Expr[];
 }
@@ -48,6 +54,8 @@ export interface Call {
   line: number;
   cls: string;
   method: Method | null;
+  /** The line of the call around this one, for a property of an object that is passed to a call. */
+  within?: number;
 }
 
 export interface EnumConstant {
@@ -64,10 +72,12 @@ export interface Ref {
   compared: boolean;
 }
 
-export type LanguageId = 'java' | 'kotlin' | 'csharp';
+export type LanguageId = 'java' | 'kotlin' | 'csharp' | 'javascript' | 'typescript';
 
 /** Languages on the same platform use the same crypto libraries, so they share their rules. */
-export type Platform = 'jvm' | 'dotnet';
+export type Platform = 'jvm' | 'dotnet' | 'node';
+
+const PLATFORMS: Record<LanguageId, Platform> = { java: 'jvm', kotlin: 'jvm', csharp: 'dotnet', javascript: 'node', typescript: 'node' };
 
 export interface SourceFile {
   path: string;
@@ -76,6 +86,8 @@ export interface SourceFile {
   namespace: string;
   /** The class that holds functions and constants written outside any class, as in Kotlin. */
   topLevel?: string;
+  /** The function or class that a JavaScript file exports by default. */
+  defaultName?: string;
   /** Imported names. A trailing '.*' marks a whole package or namespace. */
   imports: string[];
   calls: Call[];
@@ -96,7 +108,7 @@ export function emptyFile(path: string, language: LanguageId): SourceFile {
   return {
     path,
     language,
-    platform: language === 'csharp' ? 'dotnet' : 'jvm',
+    platform: PLATFORMS[language],
     namespace: '',
     imports: [],
     calls: [],

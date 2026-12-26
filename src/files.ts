@@ -5,8 +5,10 @@ import type { LanguageId } from './model.ts';
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.cs': 'csharp' };
-const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules']);
+const EXTENSIONS: Record<string, LanguageId> = { '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.cs': 'csharp', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript', '.tsx': 'javascript', '.ts': 'typescript', '.mts': 'typescript', '.cts': 'typescript' };
+/** Bundles made by a tool, and files that only have types. */
+const GENERATED = /\.(min|bundle)\.[cm]?js$|\.d\.[cm]?ts$/i;
+const SKIPPED_FOLDERS = new Set(['.git', '.gradle', '.idea', '.vs', 'node_modules', 'bower_components', '.next', '.nuxt', '.yarn']);
 const OUTPUT_FOLDERS = new Set(['target', 'build', 'bin', 'obj', 'out', 'dist']);
 
 /** Build output is skipped, but 'src/main/java/shop/adapter/out' is a package. .NET puts bin and obj below src, so those need a stricter test. */
@@ -48,7 +50,7 @@ export async function findFiles(root: string): Promise<{ files: FoundFile[]; ski
         continue;
       }
       const language = EXTENSIONS[entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase()];
-      if (!entry.isFile() || !language) continue;
+      if (!entry.isFile() || !language || GENERATED.test(entry.name)) continue;
       const info = await lstat(join(root, path)).catch(() => null);
       if (!info) skipped.push({ path, reason: 'unreadable' });
       else if (info.size > MAX_FILE_BYTES) skipped.push({ path, reason: 'too large' });
@@ -83,5 +85,6 @@ export async function readSource(root: string, path: string, buffer: Buffer): Pr
 }
 
 export function isTestPath(path: string): boolean {
+  if (/\.[cm]?[jt]sx?$/i.test(path) && /(^|\/)(__tests__|__mocks__|specs?|e2e|cypress)\/|[._-](test|spec|e2e|cy)\.[cm]?[jt]sx?$/i.test(path)) return true;
   return /(^|\/)(tests?|testing|[^/]*[._-]tests?|[^/]*Tests?|integration-?tests?|test-?fixtures|benchmarks?|[^/]*Benchmarks?)\//i.test(path) || /(Tests?|IT|TestCase)\.(java|kt|cs)$/.test(path);
 }

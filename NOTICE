@@ -7,3 +7,4 @@ Their licence texts are in dist/grammars.
 - tree-sitter-java
 - tree-sitter-kotlin (tree-sitter-grammars)
 - tree-sitter-c-sharp
+- tree-sitter-typescript

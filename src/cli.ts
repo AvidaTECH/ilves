@@ -16,7 +16,7 @@ import { scan } from './scan.ts';
 const HELP = `Usage: ilves scan <folder or https URL> [options]
        ilves recipe <name>
 
-Finds quantum-vulnerable cryptography in Java, Kotlin and C# code.
+Finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeScript code.
 
 Options:
   --json <file>          Write a JSON report
@@ -99,7 +99,7 @@ async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
 async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
   const { detections, ...rest } = await scan(folder, allCrypto);
   const findings = detections.map(toFinding);
-  return { version, grade: gradeOf(findings, rest.unresolved.length + notFullyRead(rest), rest.filesScanned), ...rest, findings };
+  return { version, grade: gradeOf(findings, rest.unresolved.length + notFullyRead(rest) + rest.earlySupportFiles, rest.filesScanned), ...rest, findings };
 }
 
 try {

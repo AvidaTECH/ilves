@@ -1,6 +1,7 @@
 import { POST_QUANTUM_NAME } from './model.ts';
 
-export type Family = 'RSA' | 'DSA' | 'DH' | 'ECDH' | 'ECDSA' | 'EC' | 'EdDSA' | 'XDH' | 'ElGamal';
+/** 'Classical' is used when the key decides between RSA, DSA and elliptic curves, but it can only be one of them. */
+export type Family = 'RSA' | 'DSA' | 'DH' | 'ECDH' | 'ECDSA' | 'EC' | 'EdDSA' | 'XDH' | 'ElGamal' | 'Classical';
 export type Purpose = 'encryption' | 'key-exchange' | 'signature' | 'unknown';
 
 export interface Algorithm {
@@ -15,11 +16,11 @@ export interface Algorithm {
 export type Service = 'AWS KMS' | 'Azure Key Vault' | 'Google Cloud KMS';
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google' | 'webcrypto' | 'cose';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
-  [/^(RSASSA-?PSS|RSAPSS)$/i, 'RSA', 'signature'],
+  [/^(RSASSA-?PSS|RSA-?PSS)$/i, 'RSA', 'signature'],
   [/^(EC|1\.2\.840\.10045\.2\.1)$/i, 'EC', 'unknown'],
   [/^ECDSA$/i, 'ECDSA', 'signature'],
   [/^(ECDH|ECDHC|ECMQV|ECIES)$/i, 'ECDH', 'key-exchange'],
@@ -60,6 +61,23 @@ const GOOGLE_NAMES: [RegExp, Family, Purpose][] = [
   [/^ECSIGN/, 'ECDSA', 'signature'],
 ];
 
+/** Algorithm names of the Web Crypto API, from the W3C document and its Secure Curves addition. */
+const WEBCRYPTO_NAMES: [RegExp, Family, Purpose][] = [
+  [/^(RSASSA-PKCS1-V1_5|RSA-PSS)$/i, 'RSA', 'signature'],
+  [/^(RSA-OAEP|RSAES-PKCS1-V1_5)$/i, 'RSA', 'encryption'],
+  [/^ECDSA$/i, 'ECDSA', 'signature'],
+  [/^ECDH$/i, 'ECDH', 'key-exchange'],
+  [/^(NODE-)?(EDDSA|ED25519|ED448)$/i, 'EdDSA', 'signature'],
+  [/^(X25519|X448)$/i, 'XDH', 'key-exchange'],
+];
+
+/** Algorithm numbers of passkeys and security keys, from the IANA list 'COSE Algorithms'. ML-DSA is -48 to -50. */
+const COSE_NUMBERS: [RegExp, Family, Purpose][] = [
+  [/^-(7|9|35|36|47|51|52)$/, 'ECDSA', 'signature'],
+  [/^-(8|19|53)$/, 'EdDSA', 'signature'],
+  [/^-(37|38|39|257|258|259|65535)$/, 'RSA', 'signature'],
+];
+
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
 export function classifyName(name: string, kind: NameKind): Algorithm | null {
   if (POST_QUANTUM_NAME.test(name)) return null;
@@ -96,6 +114,14 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
     case 'kms': {
       const match = KMS_NAMES.find(([pattern]) => pattern.test(name));
       return match ? { ...found(match[1], match[2]), service: 'AWS KMS' } : null;
+    }
+    case 'webcrypto': {
+      const match = WEBCRYPTO_NAMES.find(([pattern]) => pattern.test(name));
+      return match ? found(match[1], match[2]) : null;
+    }
+    case 'cose': {
+      const match = COSE_NUMBERS.find(([pattern]) => pattern.test(name));
+      return match ? found(match[1], match[2]) : null;
     }
     case 'azure': {
       const plain = name.toUpperCase().replace(/[-_]/g, '');

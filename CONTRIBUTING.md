@@ -32,7 +32,7 @@ Write fixtures yourself, or use code whose licence allows it and name the source
 
 ## Fix examples
 
-Every program in `recipes` must compile and run. `bash recipes/check-java.sh` checks the Java ones. The .NET command is in [`recipes.yml`](.github/workflows/recipes.yml).
+Every program in `recipes` must compile and run. `bash recipes/check-java.sh` checks the Java ones, and `bash recipes/check-node.sh` the Node.js ones (24.7 or newer). The .NET command is in [`recipes.yml`](.github/workflows/recipes.yml).
 
 ## Pull requests
 

@@ -2,6 +2,7 @@ import { classifyName, type Family, type NameKind, type Purpose, type Service } 
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, EnumConstant, Expr, Method, Param, SourceFile, Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { AZURE_CREATE, AZURE_PACKAGES, NODE_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_NAMED, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -50,7 +51,10 @@ interface Resolved {
   /** The value comes from an object that may be created where Ilves cannot see it. */
   open?: boolean;
   values: { text: string; at: Location }[];
-  params: { method: Method; index: number }[];
+  /** With 'prop', the name is in this property of the parameter. */
+  params: { method: Method; index: number; prop?: string }[];
+  /** An object was found, and it does not have the property. */
+  absent?: boolean;
 }
 
 interface Wrapper {
@@ -58,7 +62,8 @@ interface Wrapper {
   name: string;
   params: Param[];
   param: number;
-  kind: NameKind;
+  prop: string | undefined;
+  kind: NameKind | 'jwt';
   api: string;
   extension: boolean | undefined;
   /** True when only the signature of the helper suggests that it opens an algorithm by name. */
@@ -70,6 +75,16 @@ interface Context {
   cls: string;
   method: Method | null;
 }
+
+/** An object or a text that a name stands for, and the place where it is written. */
+interface Expanded {
+  items: { expr: Expr; context: Context }[];
+  params: Resolved['params'];
+  absent?: boolean;
+}
+
+/** Import names that can stand for a folder of the same project. The listed companies publish crypto and cloud libraries. */
+const PROJECT_PACKAGE = /^(?!@(noble|aws-sdk|azure|google-cloud|nestjs|simplewebauthn|auth|fastify|node-saml|types)\/)([@~#][^/]*\/|src\/)/;
 
 const MAX_DEPTH = 8;
 const MAX_COMBINATIONS = 32;
@@ -106,6 +121,10 @@ class Project {
   private readonly otherUnresolved = new Map<string, Unresolved>();
   private readonly wrappers = new Map<string, Wrapper>();
   private readonly queue: Wrapper[] = [];
+  /** Lines whose algorithm is already reported where it is used. */
+  private readonly sources = new Set<string>();
+  /** JavaScript names outside any class, and the files that have them. */
+  private readonly projectNames = new Map<string, Set<string>>();
 
   constructor(files: SourceFile[], allCrypto: boolean) {
     this.files = files;
@@ -121,6 +140,14 @@ class Project {
         this.parents.set(cls, known);
       }
       for (const method of file.methods) push(this.methods, method.cls + '.' + method.name, { file, method });
+    }
+    for (const file of files) {
+      if (!hasTopLevel(file) || file.platform !== 'node') continue;
+      const names = [...(file.fields.get(file.topLevel)?.keys() ?? []), ...file.methods.filter((method) => method.cls === file.topLevel).map((method) => method.name)];
+      for (const name of names) this.projectNames.set(name, (this.projectNames.get(name) ?? new Set()).add(file.topLevel));
+    }
+    for (const file of files) {
+      for (const call of file.calls) call.path = this.withDefaultName(call.path);
       for (const call of file.calls) push(this.callsByName, call.kind === 'new' ? '<init>' : (call.path.at(-1) ?? ''), { file, call });
     }
   }
@@ -132,6 +159,9 @@ class Project {
       this.guard(file, () => this.checkConstants(file));
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
+    // Settings come last, because a call that receives them may already be reported.
+    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') this.guard(file, () => this.checkProperty(file, call));
+    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') this.guard(file, () => this.checkSetting(file, call));
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
     return {
       detections: [...this.detections.values()].sort(byPlace),
@@ -155,11 +185,11 @@ class Project {
     const kind = own(RETURNED_KIND[file.platform], method.returns) ?? (this.allCrypto && this.isFrom(file, [], OTHER_PACKAGES[file.platform]) ? own(OTHER_RETURNED_KIND[file.platform], method.returns) : undefined);
     const param = method.params.findIndex((p) => /^string$/i.test(p.type));
     if (!kind || param < 0) return;
-    this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, kind, api: method.cls + '.' + method.name, extension: method.extension, guessed: true });
+    this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, prop: undefined, kind, api: method.cls + '.' + method.name, extension: method.extension, guessed: true });
   }
 
   private addWrapper(wrapper: Wrapper): void {
-    const key = [wrapper.cls, wrapper.name, wrapper.params.length, wrapper.param, wrapper.kind].join('|');
+    const key = [wrapper.cls, wrapper.name, wrapper.params.length, wrapper.param, wrapper.prop, wrapper.kind].join('|');
     if (this.wrappers.has(key)) return;
     this.wrappers.set(key, wrapper);
     this.queue.push(wrapper);
@@ -171,6 +201,10 @@ class Project {
   }
 
   private checkCall(file: SourceFile, call: Call): void {
+    if (file.platform === 'node') {
+      this.checkScriptCall(file, call);
+      return;
+    }
     const type = call.kind === 'new' ? (call.path.at(-1) ?? '') : (call.path.at(-2) ?? '');
     const member = call.kind === 'new' ? 'new' : (call.path.at(-1) ?? '');
     const api = call.kind === 'new' ? 'new ' + type : type + '.' + member;
@@ -212,6 +246,104 @@ class Project {
     }
   }
 
+  /** JavaScript names are written in full, such as ['crypto', 'createSign'], because the adapter follows the imports. */
+  private checkScriptCall(file: SourceFile, call: Call): void {
+    if (call.path[0] === '{}') return;
+    // Code often passes TweetNaCl around under the name 'nacl', without an import in the same file.
+    const nacl = call.path.findIndex((part, index) => /^nacl$/i.test(part) && /^(sign|box|scalarMult)$/.test(call.path[index + 1] ?? ''));
+    const [head = '', ...rest] = nacl < 0 ? call.path : ['tweetnacl', ...call.path.slice(nacl + 1)];
+    const path = [NODE_CRYPTO.test(head) ? 'crypto' : head, ...(rest[0] === 'default' ? rest.slice(1) : rest)];
+    const api = path.join('.');
+    const member = path.at(-1) ?? '';
+    const imported = nacl >= 0 || file.imports.includes(head) || file.imports.some((name) => name.startsWith(head + '.'));
+
+    const positions = path.at(-2) === 'subtle' ? own(WEB_CRYPTO, member) : undefined;
+    if (positions) {
+      for (const position of positions) {
+        const arg = call.args[position];
+        if (arg) this.checkName(file, call, { k: 'alt', options: [arg, { k: 'prop', of: arg, name: 'name' }] }, member === 'digest' ? 'hash' : 'webcrypto', 'crypto.subtle.' + member, 'high');
+      }
+      return;
+    }
+    if (imported) {
+      if (this.allCrypto && this.checkOtherCall(file, call, path.at(-2) ?? '', member, api)) return;
+      if (SCRIPT_SIGNERS.test(api)) {
+        this.checkSigner(file, call, api);
+        return;
+      }
+      const fixed = SCRIPT_FIXED.find(([pattern]) => pattern.test(api));
+      if (fixed) {
+        this.report(file, call.line, { family: fixed[1], purpose: fixed[2] }, fixed[1] === 'Classical' ? member : fixed[1], api, 'high', null);
+        return;
+      }
+      if (SCRIPT_UNKNOWN.test(api)) this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+      const rule = SCRIPT_NAMED.find((known) => known.api.test(api));
+      if (rule) {
+        const arg = call.args[rule.arg];
+        const name = arg && propertyOf(arg, rule.prop);
+        if (name) this.checkName(file, call, name, rule.kind, api, 'high', false, rule.optional);
+        else if (!rule.optional) this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+        return;
+      }
+    }
+    const uses = SCRIPT_MEMBERS.find((known) => known.member.test(member) && this.isFrom(file, [], known.packages ?? []));
+    const arg = call.args[0];
+    if (uses && arg) {
+      const name: Expr = { k: 'alt', options: [arg, { k: 'prop', of: arg, name: 'alg' }, { k: 'prop', of: arg, name: 'algorithm' }] };
+      this.checkName(file, call, name, uses.kind, uses.api + ' ' + member, 'high', uses.kind !== 'jwt');
+    }
+    if (!this.isFrom(file, [], AZURE_PACKAGES)) return;
+    const created = own(AZURE_CREATE, member);
+    if (created) this.report(file, call.line, { family: created[0], purpose: created[1], service: 'Azure Key Vault' }, created[0], 'Azure Key Vault ' + member, 'high', null);
+    if (member === 'createKey' && call.args[1]) this.checkName(file, call, call.args[1], 'azure', 'Azure Key Vault createKey', 'high', true);
+  }
+
+  /** crypto.createSign('sha256') names a hash. The key can be RSA, DSA or elliptic-curve, and all of them are quantum-vulnerable. */
+  private checkSigner(file: SourceFile, call: Call, api: string): void {
+    const arg = call.args[0];
+    if (!arg) return;
+    this.steps = 0;
+    const { values } = this.resolve(arg, { file, cls: call.cls, method: call.method }, 0);
+    // Padding is a setting for RSA keys only.
+    const key = call.args[2];
+    const padding = key?.k === 'object' && key.props.some((prop) => prop.name === 'padding');
+    if (padding) {
+      this.report(file, call.line, { family: 'RSA', purpose: 'signature' }, 'RSA', api, 'high', null);
+      return;
+    }
+    // With null instead of a hash, sign() and verify() can also use ML-DSA. Only the key shows it.
+    if (values.length === 0 && /\.(sign|verify)$/.test(api)) {
+      this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+      return;
+    }
+    for (const { text, at } of values.length > 0 ? values : [{ text: '', at: { file: file.path, line: call.line } }]) {
+      const source = at.file !== file.path || at.line !== call.line ? at : null;
+      if (this.allCrypto) this.listOther(file, call.line, classifyOther(text), text, api, source);
+      this.report(file, call.line, classifyName(text, 'signature') ?? { family: 'Classical', purpose: 'signature' }, text || api, api, 'high', source);
+    }
+  }
+
+  /** A name such as 'jwsAlg' with a value such as 'RS256' is clear without a crypto library, for example in a settings file. */
+  private checkSetting(file: SourceFile, call: Call): void {
+    const arg = call.args[0];
+    if (!arg || !/alg/i.test(call.path[1] ?? '')) return;
+    this.steps = 0;
+    for (const { text, at } of this.resolve(arg, { file, cls: call.cls, method: call.method }, 0).values) {
+      const found = SIGNING_NAME.test(text) ? classifyJwtConstant(text) ?? { family: XML_SIGNATURE.exec(text)?.[1] === 'ecdsa' ? 'ECDSA' as const : 'RSA' as const, purpose: 'signature' as const } : null;
+      if (!found || this.sources.has(file.path + ':' + call.line)) continue;
+      if (call.within !== undefined && this.detections.has([file.path, call.within, found.family, found.purpose].join('|'))) continue;
+      this.report(file, call.line, found, text, 'setting ' + call.path[1], 'medium', at.file !== file.path || at.line !== call.line ? at : null);
+    }
+  }
+
+  /** A setting such as { algorithm: 'RS256' } in a file that uses a JWT library or a cloud service. */
+  private checkProperty(file: SourceFile, call: Call): void {
+    const name = call.path[1] ?? '';
+    const arg = call.args[0];
+    if (!arg) return;
+    for (const rule of SCRIPT_PROPERTIES) if (rule.member.test(name) && (!rule.packages || this.isFrom(file, [], rule.packages))) this.checkName(file, call, arg, rule.kind, rule.api + ' ' + name, 'high', true);
+  }
+
   /** Calls that mean crypto Shor's algorithm does not break. Returns true when the call is one of them. */
   private checkOtherCall(file: SourceFile, call: Call, type: string, member: string, api: string): boolean {
     const named = OTHER_NAMED_APIS[file.platform].find((rule) => rule.type === type && rule.member === member);
@@ -244,7 +376,10 @@ class Project {
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
       const holder = ref.path.at(-2) ?? '';
-      const cloud = CLOUD_CONSTANTS.find((rule) => rule.holders.includes(holder) && this.isFrom(file, ref.path, rule.packages) && !this.importedElsewhere(file, holder, rule.packages));
+      const cloud = CLOUD_CONSTANTS.find((rule) => {
+        const packages = file.platform === 'node' ? (SCRIPT_CLOUD[rule.service] ?? []) : rule.packages;
+        return rule.holders.includes(holder) && this.isFrom(file, ref.path, packages) && !this.importedElsewhere(file, holder, packages);
+      });
       if (cloud) {
         const constant = ref.path.at(-1) ?? '';
         const key = classifyName(constant, cloud.kind);
@@ -266,7 +401,8 @@ class Project {
     for (const { file, call } of this.callsByName.get(wrapper.name) ?? []) {
       if (!accepts(wrapper.params, call) || !this.targets(file, call, wrapper)) continue;
       const arg = argumentOf(call, wrapper.params, wrapper.param);
-      if (arg) this.guard(file, () => this.checkName(file, call, arg, wrapper.kind, wrapper.api, 'medium', wrapper.guessed));
+      const name = arg && propertyOf(arg, wrapper.prop);
+      if (name) this.guard(file, () => this.checkName(file, call, name, wrapper.kind, wrapper.api, 'medium', wrapper.guessed));
     }
   }
 
@@ -277,29 +413,32 @@ class Project {
       return this.lineage(call.cls).includes(wrapper.cls) || this.topLevelOwners(file, wrapper.name).some((owner) => owner.topLevel === wrapper.cls) || file.imports.some((name) => name.endsWith('.' + wrapper.cls + '.' + wrapper.name) || name.endsWith('.' + wrapper.cls + '.*'));
     }
     const last = receiver.at(-1) ?? '';
-    if (last === wrapper.cls) return true;
+    if (last === wrapper.cls || (last.startsWith('./') && this.lineage(last).includes(wrapper.cls))) return true;
     const type = this.findVariable({ file, cls: call.cls, method: call.method }, last)?.variable.type;
     return type !== undefined && type !== '' && this.lineage(type).includes(wrapper.cls);
   }
 
-  private checkName(file: SourceFile, call: Call, arg: Expr, kind: NameKind, api: string, confidence: Confidence, guessed = false): void {
+  private checkName(file: SourceFile, call: Call, arg: Expr, kind: NameKind | 'jwt', api: string, confidence: Confidence, guessed = false, optional = false): void {
     this.steps = 0;
     const resolved = this.resolve(arg, { file, cls: call.cls, method: call.method }, 0);
     const fallbacks: Resolved[] = [];
-    for (const { method, index } of resolved.params) {
-      this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, kind, api, extension: method.extension, guessed });
+    for (const { method, index, prop } of resolved.params) {
+      this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, prop, kind, api, extension: method.extension, guessed: guessed || optional });
       const fallback = method.params[index]?.fallback;
       const owner = fallback && this.methods.get(method.cls + '.' + method.name)?.find((known) => known.method === method);
-      if (owner) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
+      if (owner && !prop) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
     }
     for (const { text, at } of [...resolved.values, ...merge(fallbacks).values]) {
       const source = at.file !== file.path || at.line !== call.line ? at : null;
       if (this.allCrypto) this.listOther(file, call.line, classifyOther(text), text, api, source);
-      const algorithm = classifyName(text, kind);
+      const algorithm = kind === 'jwt' ? classifyJwtConstant(text.replaceAll('-', '_')) : classifyName(text, kind);
+      // A setting inside a call that is already reported is not a second finding.
+      if (algorithm && call.path[0] === '{}' && this.sources.has(file.path + ':' + call.line)) continue;
+      if (algorithm && call.within !== undefined && this.detections.has([file.path, call.within, algorithm.family, algorithm.purpose].join('|'))) continue;
       if (algorithm) this.report(file, call.line, algorithm, text, api, confidence, source);
     }
-    if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed) {
-      const list = OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
+    if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed && !(optional && resolved.absent)) {
+      const list = kind !== 'jwt' && OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
       list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
     }
   }
@@ -307,6 +446,7 @@ class Project {
   private report(file: SourceFile, line: number, found: Pick<FixedApi, 'family' | 'purpose'> & { service?: Service }, algorithm: string, api: string, confidence: Confidence, source: Location | null): void {
     const key = [file.path, line, found.family, found.purpose].join('|');
     if (this.detections.has(key)) return;
+    if (source) this.sources.add(source.file + ':' + source.line);
     this.detections.set(key, { file: file.path, line, family: found.family, purpose: found.purpose, algorithm, api, confidence, source, nearPostQuantum: file.mentionsPostQuantumKem, ...(found.service ? { service: found.service } : {}) });
   }
 
@@ -314,7 +454,7 @@ class Project {
   private isFrom(file: SourceFile, path: string[], packages: string[]): boolean {
     const qualified = path.join('.');
     const imports = file.platform === 'dotnet' ? [...file.imports.map((name) => name.replace(/^global /, '')), ...this.globalImports] : file.imports;
-    const inside = (name: string, pkg: string): boolean => name === pkg || name.startsWith(pkg + '.');
+    const inside = (name: string, pkg: string): boolean => name === pkg || name.startsWith(pkg + '.') || (file.platform === 'node' && name.startsWith(pkg + '/'));
     return packages.some((pkg) => inside(qualified, pkg) || inside(file.namespace, pkg) || imports.some((name) => inside(name, pkg)));
   }
 
@@ -331,9 +471,10 @@ class Project {
   }
 
   private findVariable(context: Context, name: string): { variable: Variable; context: Context } | null {
-    const local = context.method?.locals.get(name);
-    if (local) return { variable: local, context };
-    const param = context.method?.params.find((p) => p.name === name);
+    const method = holderOf(context.method, name);
+    const local = method?.locals.get(name);
+    if (local) return { variable: local, context: { ...context, method } };
+    const param = method?.params.find((p) => p.name === name);
     if (param) return { variable: { type: param.type, values: [] }, context };
     for (const cls of this.lineage(context.cls)) {
       const field = this.findField(cls, name, context.file);
@@ -350,7 +491,7 @@ class Project {
   private topLevelOwners(from: SourceFile, name: string): (SourceFile & { topLevel: string })[] {
     if (!from.topLevel) return [];
     const imported = from.imports.filter((i) => i.endsWith('.' + name) || i.endsWith('.*')).map((i) => i.slice(0, i.lastIndexOf('.')));
-    return [...new Set([from.namespace, ...imported])].flatMap((namespace) => this.topLevelFiles.get(namespace) ?? []);
+    return [...new Set([from.namespace, ...imported])].flatMap((namespace) => (namespace.startsWith('./') ? this.lineage(namespace) : [namespace])).flatMap((namespace) => this.topLevelFiles.get(namespace) ?? []);
   }
 
   private findField(cls: string, name: string, from: SourceFile): { variable: Variable; context: Context } | null {
@@ -412,12 +553,13 @@ class Project {
         return { values: joined, params: [] };
       }
       case 'ref': {
-        const path = expr.path.filter((part) => part !== 'this' && !SINGLETON.has(part));
+        const path = this.withDefaultName(expr.path).filter((part) => part !== 'this' && !SINGLETON.has(part));
         const name = path.at(-1) ?? '';
         if (path.length === 1) {
-          const isLocal = context.method?.locals.has(name) ?? false;
-          const param = context.method?.params.findIndex((p) => p.name === name) ?? -1;
-          if (!isLocal && param >= 0 && expr.path.length === 1 && context.method) return { values: [], params: [{ method: context.method, index: param }] };
+          const method = holderOf(context.method, name);
+          const isLocal = method?.locals.has(name) ?? false;
+          const param = method?.params.findIndex((p) => p.name === name) ?? -1;
+          if (!isLocal && param >= 0 && expr.path.length === 1 && method) return { values: [], params: [{ method, index: param }] };
           const found = this.findVariable(context, name) ?? this.findStaticImport(context.file, name);
           return found ? this.resolveVariable(found, depth) : none;
         }
@@ -432,14 +574,16 @@ class Project {
           const found = this.findField(cls, name, context.file);
           if (found) return this.resolveVariable(found, depth);
         }
-        return none;
+        return context.file.platform === 'node' ? this.resolveProperty(expr, context, depth) : none;
       }
+      case 'prop':
+        return this.resolveProperty(expr, context, depth);
       case 'call': {
-        const path = expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path;
+        const path = this.withDefaultName(expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path);
         const constant = path.length > 1 ? this.resolveEnum(path, context, depth) : null;
         if (constant) return constant;
         if (path.length > 2) return none;
-        const onValue = path.length === 2 && !/^[A-Z]/.test(path[0] ?? '');
+        const onValue = path.length === 2 && !/^[A-Z.]/.test(path[0] ?? '');
         const owner = path.length === 2 ? (path[0] ?? '') : context.cls;
         const name = path.at(-1) ?? '';
         // 'spec.algorithm()' is a method of the class that 'spec' has.
@@ -460,6 +604,78 @@ class Project {
       default:
         return none;
     }
+  }
+
+  private resolveProperty(expr: Expr, context: Context, depth: number): Resolved {
+    const { items, params, absent } = this.expand(expr, context, depth);
+    const values = items.map((item) => this.resolve(item.expr, item.context, depth + 1));
+    return { ...merge([{ values: [], params }, ...values]), absent: absent ?? false };
+  }
+
+  /** Follows names and properties to the objects and texts behind them. */
+  private expand(expr: Expr, context: Context, depth: number): Expanded {
+    const none: Expanded = { items: [], params: [] };
+    if (depth > MAX_DEPTH || ++this.steps > MAX_STEPS) return none;
+    const join = (parts: Expanded[]): Expanded => ({ items: parts.flatMap((part) => part.items).slice(0, MAX_VALUES), params: parts.flatMap((part) => part.params).slice(0, MAX_VALUES), absent: parts.length > 0 && parts.every((part) => part.absent) });
+    const ofVariable = (found: { variable: Variable; context: Context }): Expanded => join(found.variable.values.map((value) => this.expand(value.expr, { ...found.context, method: value.method ?? found.context.method }, depth + 1)));
+    switch (expr.k) {
+      case 'alt':
+        return join(expr.options.map((option) => this.expand(option, context, depth + 1)));
+      case 'ref': {
+        const path = expr.path.length === 1 && expr.path[0]?.startsWith('./') ? [...expr.path, 'default'] : this.withDefaultName(expr.path).filter((part) => part !== 'this');
+        const name = path.at(-1) ?? '';
+        if (path.length < 2) {
+          const method = expr.path.length === 1 ? holderOf(context.method, name) : null;
+          const index = method && !method.locals.has(name) ? method.params.findIndex((param) => param.name === name) : -1;
+          if (method && index >= 0) return { items: [], params: [{ method, index }] };
+          const found = this.findVariable(context, name);
+          return found ? ofVariable(found) : none;
+        }
+        const owner = path.at(-2) ?? '';
+        const type = path.length === 2 ? this.typeOf(this.findVariable(context, owner)?.variable) : '';
+        for (const cls of path.length === 2 ? this.lineage(type || owner) : []) {
+          const found = this.findField(cls, name, context.file);
+          if (found) return ofVariable(found);
+        }
+        return this.expand({ k: 'prop', of: { k: 'ref', path: expr.path[0] === 'this' ? expr.path.slice(0, -1) : path.slice(0, -1), line: expr.line }, name }, context, depth + 1);
+      }
+      case 'prop': {
+        const { items, params } = this.expand(expr.of, context, depth + 1);
+        const parts = items.map(({ expr: item, context: at }): Expanded => {
+          if (item.k !== 'object') return expr.name === '*' ? { items: [{ expr: item, context: at }], params: [] } : none;
+          const given = item.props.filter((prop) => prop.name === expr.name || (expr.name === '*' && prop.name !== '...'));
+          if (given.length > 0) return join(given.map((prop) => this.expand(prop.value, at, depth + 1)));
+          const spread = item.props.filter((prop) => prop.name === '...');
+          return spread.length > 0 ? join(spread.map((prop) => this.expand({ k: 'prop', of: prop.value, name: expr.name }, at, depth + 1))) : { ...none, absent: true };
+        });
+        return join([...(params.length > 0 ? [{ items: [], params: params.map((param) => ({ ...param, prop: param.prop ? param.prop + '.' + expr.name : expr.name })) }] : []), ...parts]);
+      }
+      case 'call': {
+        // A function of this file or class that returns the options.
+        const path = this.withDefaultName(expr.path.filter((part) => part !== 'this'));
+        const name = path.at(-1) ?? '';
+        const owners = path.length > 1 ? this.lineage(path.at(-2) ?? '') : [...this.lineage(context.cls), ...this.topLevelOwners(context.file, name).map((file) => file.topLevel)];
+        const found = owners.map((cls) => this.methods.get(cls + '.' + name)).find((methods) => methods?.length);
+        // A parameter of that function is not a parameter here.
+        return { ...join((found ?? []).flatMap(({ file, method }) => method.results.map((result) => this.expand(result, { file, cls: method.cls, method }, depth + 1)))), params: [] };
+      }
+      default:
+        return { items: [{ expr, context }], params: [] };
+    }
+  }
+
+  /** Gives the default export of a file the name that it has in that file, and follows '@company/keys' or '@/keys' to the file in this project. */
+  private withDefaultName(path: string[]): string[] {
+    const [head = '', first = ''] = path;
+    if (path.length > 1 && PROJECT_PACKAGE.test(head) && !isLibraryName(path.join('.'))) {
+      // Without the settings of the project, only a name that one file has is clear.
+      const owners = this.projectNames.get(first);
+      if (owners?.size === 1) return [...owners, ...path.slice(1)];
+      return this.fieldsByClass.get(first)?.length === 1 ? path.slice(1) : path;
+    }
+    if (path.length !== 2 || path[1] !== 'default' || !path[0]?.startsWith('./')) return path;
+    const name = this.lineage(path[0]).flatMap((module) => this.topLevelFiles.get(module) ?? []).find((file) => file.defaultName)?.defaultName;
+    return name ? [path[0], name] : path;
   }
 
   /** The class of a variable. For 'var spec = new KeySpec()' it comes from the value. */
@@ -489,6 +705,19 @@ class Project {
   }
 }
 
+/** True for a call that a rule knows, whatever the project has under the same name. */
+const isLibraryName = (api: string): boolean => SCRIPT_UNKNOWN.test(api) || SCRIPT_FIXED.some(([pattern]) => pattern.test(api)) || SCRIPT_NAMED.some((rule) => rule.api.test(api));
+
+/** The value at 'header.alg' inside an object. */
+const propertyOf = (value: Expr, path = ''): Expr => path.split('.').filter(Boolean).reduce<Expr>((of, name) => ({ k: 'prop', of, name }), value);
+
+/** The function that has a variable or a parameter with this name: this one, or one around it. */
+function holderOf(method: Method | null, name: string): Method | null {
+  let holder = method;
+  while (holder?.outer && !holder.locals.has(name) && !holder.params.some((param) => param.name === name)) holder = holder.outer;
+  return holder;
+}
+
 const hasTopLevel = (file: SourceFile): file is SourceFile & { topLevel: string } => file.topLevel !== undefined;
 
 /** Parameters with a default value may be left out. */
@@ -513,7 +742,7 @@ function merge(results: Resolved[]): Resolved {
   const values = new Map(results.flatMap((r) => r.values).map((value) => [value.text + '|' + value.at.file + ':' + value.at.line, value]));
   const params: Resolved['params'] = [];
   for (const param of results.flatMap((r) => r.params)) {
-    if (params.length < MAX_VALUES && !params.some(({ method, index }) => method === param.method && index === param.index)) params.push(param);
+    if (params.length < MAX_VALUES && !params.some(({ method, index, prop }) => method === param.method && index === param.index && prop === param.prop)) params.push(param);
   }
   return { values: [...values.values()].slice(0, MAX_VALUES), params, open: results.some((r) => r.open) };
 }

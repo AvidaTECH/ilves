@@ -4,7 +4,7 @@
     <img src="assets/ilves-icon-black.svg" alt="Ilves lynx icon" width="128">
   </picture>
   <h1>Ilves</h1>
-  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin and C# code, and get tested code to replace it.</strong></p>
+  <p><strong>Find quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeScript code, and get tested code to replace it.</strong></p>
   <p>
     <a href="#quick-start">Quick start</a> ·
     <a href="#fix-examples">Fix examples</a> ·
@@ -22,7 +22,7 @@
 
 Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-Hellman and elliptic-curve crypto can be broken by a large enough quantum computer. Data recorded today could be decrypted later. Ilves shows where your code depends on these algorithms and what to use instead. The name is Estonian for lynx.
 
-- **Gives you tested replacement code.** Complete Java and .NET programs for ML-KEM and ML-DSA. Each one is compiled and run on every pull request.
+- **Gives you tested replacement code.** Complete Java, .NET and Node.js programs for ML-KEM and ML-DSA. Each one is run on every pull request.
 - **Follows your code.** Finds algorithms passed through constants, helper methods and constructors in other files.
 - **Stays private.** No account and no telemetry. Your code stays on your machine and is never built or run.
 - **Fits your pipeline.** One command, clear exit codes, and SARIF, CycloneDX and JSON reports.
@@ -81,6 +81,7 @@ RSA, DSA, Diffie-Hellman, ECDH (also as DHKEM), ECDSA, EdDSA, X25519/X448 and El
 |---|---|
 | Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security, AWS KMS, Azure Key Vault, Google Cloud KMS |
 | C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt, AWS KMS, Azure Key Vault, Google Cloud KMS |
+| JavaScript, TypeScript | Node.js crypto, Web Crypto, jsonwebtoken, jose, jws, express-jwt, passport-jwt, fast-jwt, @nestjs/jwt, node-forge, node-rsa, elliptic, noble, TweetNaCl, libsodium, OpenPGP.js, node-saml, jsrsasign, ssh2, sshpk, web-push, AWS KMS, Azure Key Vault, Google Cloud KMS |
 
 For AWS KMS, Azure Key Vault and Google Cloud KMS, Ilves reads the key types and algorithms named in your code. It does not connect to your cloud account. For Azure it knows the current libraries (`com.azure` and `Azure.Security.KeyVault.Keys`), not the retired ones.
 
@@ -92,12 +93,12 @@ Test code is counted separately. AES, SHA-2, MD5 and others are not findings, be
 npx ilves recipe java-encrypt
 ```
 
-| Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle |
-|---|---|---|---|---|
-| RSA encryption, with ML-KEM | `java-encrypt` | `java-encrypt-bouncycastle` | `dotnet-encrypt` | `dotnet-bouncycastle` |
-| Signatures, with ML-DSA | `java-sign` | `java-sign-bouncycastle` | `dotnet-sign` | `dotnet-bouncycastle` |
+| Replace | Java (JDK 24+) | Java with Bouncy Castle | .NET 10+ | .NET with Bouncy Castle | Node.js 24.7+ |
+|---|---|---|---|---|---|
+| RSA encryption, with ML-KEM | `java-encrypt` | `java-encrypt-bouncycastle` | `dotnet-encrypt` | `dotnet-bouncycastle` | `node-encrypt` |
+| Signatures, with ML-DSA | `java-sign` | `java-sign-bouncycastle` | `dotnet-sign` | `dotnet-bouncycastle` | `node-sign` |
 
-Every example is compiled and run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer.
+Every example is run on each pull request. The built-in .NET algorithms need a supported system, such as Linux with OpenSSL 3.5 or newer. The Node.js examples are for servers, not browsers.
 
 Kotlin code can use the Java examples. They show the new crypto. They do not migrate existing keys, stored data or protocols.
 
@@ -105,7 +106,7 @@ Kotlin code can use the Java examples. They show the new crypto. They do not mig
 
 | A | B | C | D | F |
 |---|---|---|---|---|
-| Nothing found, all checked | Possible hybrids, unchecked calls or unread files only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
+| Nothing found, all checked | Possible hybrids, unchecked calls, unread files or JavaScript only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
 
 The grade is a summary of what Ilves found in code, not a security certification. See [how it works](docs/grading.md).
 
@@ -114,12 +115,10 @@ The grade is a summary of what Ilves found in code, not a security certification
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
 - Reports a syntax error for a few new Java forms, such as code before `super(...)`, and for some rare Kotlin forms. It still reads the rest of the file, but can miss findings near the error.
+- Support for JavaScript and TypeScript is early. In our last test on unseen code, Ilves found 26 of 97 places in product code. A project with these languages gets a B at best for now.
+- In JavaScript, the key often decides the algorithm, as in `createSign('sha256')`. Ilves then reports "RSA or elliptic-curve". It does not read code inside `.vue`, `.svelte` or HTML files, minified files, or import shortcuts such as `@/keys`.
 - Does not know when ML-DSA is combined with RSA or an elliptic curve in one signature. The older part can be reported as if it stood alone.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
-
-## Planned
-
-JavaScript and TypeScript.
 
 ## Licence
 

@@ -1,7 +1,7 @@
 {
   "name": "ilves",
   "version": "0.3.2",
-  "description": "Find quantum-vulnerable cryptography in Java, Kotlin and .NET code and see how to fix it",
+  "description": "Find quantum-vulnerable cryptography in Java, Kotlin, .NET, JavaScript and TypeScript code and see how to fix it",
   "keywords": [
     "post-quantum",
     "post-quantum-cryptography",
@@ -13,7 +13,9 @@
     "sarif",
     "java",
     "kotlin",
-    "dotnet"
+    "dotnet",
+    "javascript",
+    "typescript"
   ],
   "homepage": "https://github.com/AvidaTECH/ilves#readme",
   "bugs": "https://github.com/AvidaTECH/ilves/issues",
@@ -51,6 +53,7 @@
     "@types/node": "22.20.8",
     "tree-sitter-c-sharp": "0.25.1",
     "tree-sitter-java": "0.23.5",
+    "tree-sitter-typescript": "0.23.2",
     "typescript": "7.1.2"
   }
 }

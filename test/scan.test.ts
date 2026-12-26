@@ -341,6 +341,51 @@ test('output has no passwords from URLs and no GitHub commands', () => {
   assert.equal(clean('::error::x ##[group]' + String.fromCharCode(27)), ': :error: :x ## [group]?');
 });
 
+// These files import each other, so they are scanned together.
+test('JavaScript and TypeScript', async () => {
+  const folder = join(fixtures, 'javascript');
+  const names = readdirSync(folder);
+  const files = Object.fromEntries(names.map((name) => [name, readFileSync(join(folder, name), 'utf8')]));
+  const expected = names.flatMap((name) => (files[name] ?? '').split('\n').flatMap((line, i) => [...line.matchAll(/\/\/ expect: (\S+ \S+)/g)].map((m) => name + ':' + (i + 1) + ' ' + m[1])));
+  assert.ok(expected.length > 30);
+  assert.deepEqual((await found(files)).sort(), expected.sort());
+  const { unresolved, filesWithSyntaxErrors } = await scan(project(files));
+  assert.deepEqual(unresolved.map((call) => call.file + ':' + call.line), ['jwt.ts:34', 'node-crypto.js:23', 'node-crypto.js:26', 'padding.cjs:6', 'saml.ts:11']);
+  assert.deepEqual(filesWithSyntaxErrors, []);
+});
+
+test('JavaScript follows names through other files', async () => {
+  const files = {
+    'src/keys/index.js': "export * from './make.js';\n",
+    'src/keys/make.js': "import crypto from 'node:crypto';\nexport const make = (type) => crypto.generateKeyPairSync(type);\nexport default function open(options) { return crypto.generateKeyPairSync(options.type); }\n",
+    'src/app.ts': "import { make } from './keys';\nimport openKey from './keys/make';\nmake('rsa');\nopenKey({ type: 'x25519' });\nmake('ml-kem-768');\n",
+    'src/other.js': "const make = (type) => type;\nmake('rsa');\n",
+  };
+  assert.deepEqual(await found(files), ['src/app.ts:3 RSA unknown', 'src/app.ts:4 XDH key-exchange']);
+  // Packages of one repository import each other by package name.
+  const packages = {
+    'packages/core/src/names.ts': "export type * from './types';\nexport const SigningName = { ES384: 'ES384', RS256: 'RS256' } as const;\n",
+    'packages/server/src/keys.ts': "import { SigningName } from '@company/core';\nimport { generateKeyPair } from 'jose';\ngenerateKeyPair(SigningName.ES384);\n",
+  };
+  assert.deepEqual(await found(packages), ['packages/server/src/keys.ts:3 ECDSA signature']);
+  assert.deepEqual((await scan(project(packages))).filesWithSyntaxErrors, []);
+});
+
+test('a project with JavaScript gets no A yet', () => {
+  const run = (files: Record<string, string>): string => spawnSync(process.execPath, [cli, 'scan', project(files), '--strict'], { encoding: 'utf8' }).stdout;
+  const java = { 'src/A.java': 'class A {}' };
+  assert.match(run(java), /readiness: A/);
+  assert.match(run({ ...java, 'src/a.ts': 'export const a = 1;' }), /readiness: B.*early.*cannot be an A/s);
+  assert.match(run({ ...java, 'src/a.test.ts': 'export const a = 1;' }), /readiness: A/);
+});
+
+test('JavaScript bundles, type files and packages are not scanned', async () => {
+  const code = "require('crypto').publicEncrypt(key, data);\n";
+  assert.deepEqual(await found({ 'app.min.js': code, 'types.d.ts': code, 'node_modules/x/index.js': code, 'dist/app.js': code, 'app.js': code }), ['app.js:1 RSA encryption']);
+  const { detections } = await scan(project({ 'src/app.spec.ts': code, '__tests__/a.js': code, 'src/inspect.js': code }));
+  assert.deepEqual(detections.map((d) => d.inTests), [true, true, false]);
+});
+
 test('every recipe can be shown, and every finding has one', async () => {
   for (const name of recipeNames()) assert.ok(readRecipe(name).length > 0);
   assert.throws(() => readRecipe('constructor'));
