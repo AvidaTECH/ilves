@@ -67,12 +67,37 @@ function toExpr(node: Node | null): Expr {
   }
 }
 
+/** The start of a record pattern, such as 'case Shape.Circle(' or 'instanceof Box<String>('. */
+const RECORD_PATTERN = /\b(?:case|instanceof)\s+(?:final\s+)?[\w$]+(?:\s*\.\s*[\w$]+)*(?:<[^<>()]*>)?\s*\(/g;
+const DOTTED_RECORD = /(?:[\w$]+\s*\.\s*)+(?=[\w$]+(?:<[^<>()]*>)?\s*\()/g;
+/** A pattern is short. This keeps strange code from making the search slow. */
+const MAX_PATTERN = 2000;
+
+/** Turns 'case Shape.Circle(Point.At(var x))' into 'case Circle(At(var x))'. Code outside the pattern stays the same. */
+function shortenRecordPatterns(text: string): string {
+  let result = '';
+  let done = 0;
+  RECORD_PATTERN.lastIndex = 0;
+  for (let match = RECORD_PATTERN.exec(text); match; match = RECORD_PATTERN.exec(text)) {
+    let end = RECORD_PATTERN.lastIndex;
+    const limit = Math.min(text.length, end + MAX_PATTERN);
+    for (let open = 1; open > 0 && end < limit; end++) open += text[end] === '(' ? 1 : text[end] === ')' ? -1 : 0;
+    // Line breaks are kept, so that line numbers stay the same.
+    const pattern = text.slice(match.index, end).replace(DOTTED_RECORD, (names) => names.replace(/[^\r\n]/g, ''));
+    result += text.slice(done, match.index) + pattern;
+    done = end;
+    RECORD_PATTERN.lastIndex = end;
+  }
+  return result + text.slice(done);
+}
+
 /**
- * Rewrites two things that the grammar does not know. Line numbers stay the same.
- * 'String @Nullable... names' loses its annotation. 'import module java.base;' becomes the imports that matter here.
+ * Rewrites three things that the grammar does not know. Line numbers stay the same.
+ * 'String @Nullable... names' loses its annotation, 'import module java.base;' becomes the imports that matter here,
+ * and record patterns lose the part of the type name before the last dot.
  */
 export function rewriteNewSyntax(text: string): string {
-  return text
+  return shortenRecordPatterns(text)
     .replace(/@[\w$]+(?:\.[\w$]+)*(?:\([^()\r\n]*\))?(?=[ \t]*\.\.\.)/g, '')
     .replace(/^([ \t]*)import[ \t]+module[ \t]+([\w.]+)[ \t]*;/gm, (_, indent: string, name: string) => indent + (/^java\.(base|se)$/.test(name) ? 'import java.security.*; import javax.crypto.*;' : ''));
 }

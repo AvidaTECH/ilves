@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findFiles, MAX_FILE_BYTES } from '../src/files.ts';
+import { rewriteNewSyntax } from '../src/languages/java.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
 import { projectName, toMetrics } from '../src/metrics.ts';
@@ -112,6 +113,18 @@ test('marks test code and leaves it out of the grade', async () => {
   assert.equal(findings[0]?.inTests, true);
   assert.equal(gradeOf(findings, 0, result.filesScanned), 'A');
   assert.equal(gradeOf([], 0, 0), null);
+});
+
+test('only dotted names in Java record patterns are shortened', () => {
+  const same = ['case A.B -> c.d(e.f(1));', 'case A.B: return c.d(1);', 'if (x instanceof A.B b && c.d(e)) {}', 'if (x instanceof A.B) c.d(e);', 'case (A.B) -> c.d();', 'lowercase A.B(c.d());', 'case A(var x) when c.d(x) -> e.f(x);'];
+  for (const code of same) assert.equal(rewriteNewSyntax(code), code);
+  assert.equal(rewriteNewSyntax('case A.B(C.D(var x), E.F y) when g.h(x) -> i.j(x);'), 'case B(D(var x), E.F y) when g.h(x) -> i.j(x);');
+  assert.equal(rewriteNewSyntax('x instanceof a.b.C<D.E>(var y)'), 'x instanceof C<D.E>(var y)');
+  const start = Date.now();
+  rewriteNewSyntax('case A('.repeat(100_000));
+  rewriteNewSyntax('case ' + 'a.'.repeat(200_000));
+  rewriteNewSyntax('case ' + ' '.repeat(200_000));
+  assert.ok(Date.now() - start < 2000);
 });
 
 test('a null character does not hide the code after it', async () => {
