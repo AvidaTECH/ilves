@@ -183,6 +183,13 @@ export const JWT_CONSTANTS: Record<Platform, ConstantRule[]> = {
   ],
 };
 
+/** AWS KMS for Java (version 2 and 1) and .NET. */
+export const KMS_PACKAGES = ['software.amazon.awssdk.services.kms', 'com.amazonaws.services.kms', 'Amazon.KeyManagementService'];
+/** Types whose constants name a key spec or an algorithm. */
+export const KMS_CONSTANTS = new Set(['KeySpec', 'CustomerMasterKeySpec', 'DataKeyPairSpec', 'SigningAlgorithmSpec', 'EncryptionAlgorithmSpec', 'KeyAgreementAlgorithmSpec', 'WrappingKeySpec', 'AlgorithmSpec']);
+/** Request methods that also take the name as text, such as keySpec("RSA_2048"). */
+export const KMS_SETTER = /^(with|set)?(KeySpec|CustomerMasterKeySpec|KeyPairSpec|SigningAlgorithm|EncryptionAlgorithm|KeyAgreementAlgorithm|WrappingKeySpec|WrappingAlgorithm)$/i;
+
 /** Reads names such as RS256, RsaSha256, RSA_USING_SHA256, RSA_OAEP_256 and ECDH_ES. */
 export function classifyJwtConstant(name: string): { family: Family; purpose: Purpose } | null {
   if (/^(ECDH|EcdhEs)/i.test(name)) return { family: 'ECDH', purpose: 'key-exchange' };

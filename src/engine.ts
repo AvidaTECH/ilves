@@ -1,7 +1,7 @@
-import { classifyName, type Family, type NameKind, type Purpose } from './algorithms.ts';
+import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
-import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KMS_CONSTANTS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -21,6 +21,8 @@ export interface Detection extends Location {
   source: Location | null;
   /** The file also uses a post-quantum algorithm, so this may be half of a hybrid. */
   nearPostQuantum: boolean;
+  /** Set when a cloud service holds the key. */
+  service?: Service;
 }
 
 /** A crypto call whose algorithm is only known at run time. */
@@ -163,6 +165,12 @@ class Project {
       this.report(file, call.line, fixed, fixed.family, api, 'high', null);
       return;
     }
+    const setting = call.args[0];
+    if (call.kind === 'call' && setting && KMS_SETTER.test(member) && this.isFrom(file, [], KMS_PACKAGES)) {
+      // The argument is often a constant, which checkConstants reads, so an unknown value is not listed here.
+      this.checkName(file, call, setting, 'kms', 'AWS KMS ' + member, 'high', true);
+      return;
+    }
     if (api === 'new OctetKeyPairGenerator') {
       const arg = call.args[0];
       const curve = arg?.k === 'ref' ? CURVE_KEYS.get(arg.path.at(-1) ?? '') : undefined;
@@ -209,6 +217,13 @@ class Project {
   private checkConstants(file: SourceFile): void {
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
+      if (KMS_CONSTANTS.has(ref.path.at(-2) ?? '') && this.isFrom(file, ref.path, KMS_PACKAGES)) {
+        const constant = ref.path.at(-1) ?? '';
+        const key = classifyName(constant, 'kms');
+        if (key) this.report(file, ref.line, key, constant, 'AWS KMS ' + ref.path.at(-2), 'high', null);
+        if (this.allCrypto) this.listOther(file, ref.line, classifyOtherConstant(constant), constant, 'AWS KMS ' + ref.path.at(-2), null);
+        continue;
+      }
       const other = this.allCrypto ? OTHER_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2)) : undefined;
       if (other && this.isFrom(file, ref.path, other.packages)) this.listOther(file, ref.line, classifyOtherConstant(ref.path.at(-1) ?? ''), ref.path.at(-1) ?? '', ref.path.slice(-2).join('.'), null);
       const rule = JWT_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2));
@@ -261,10 +276,10 @@ class Project {
     }
   }
 
-  private report(file: SourceFile, line: number, found: Pick<FixedApi, 'family' | 'purpose'>, algorithm: string, api: string, confidence: Confidence, source: Location | null): void {
+  private report(file: SourceFile, line: number, found: Pick<FixedApi, 'family' | 'purpose'> & { service?: Service }, algorithm: string, api: string, confidence: Confidence, source: Location | null): void {
     const key = [file.path, line, found.family, found.purpose].join('|');
     if (this.detections.has(key)) return;
-    this.detections.set(key, { file: file.path, line, family: found.family, purpose: found.purpose, algorithm, api, confidence, source, nearPostQuantum: file.mentionsPostQuantum });
+    this.detections.set(key, { file: file.path, line, family: found.family, purpose: found.purpose, algorithm, api, confidence, source, nearPostQuantum: file.mentionsPostQuantum, ...(found.service ? { service: found.service } : {}) });
   }
 
   /** Checks that a short name really comes from the expected library. */

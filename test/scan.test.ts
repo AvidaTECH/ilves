@@ -159,6 +159,15 @@ test('command line: exit codes and reports', () => {
   assert.match(run('scan', root, '--all-crypto').stdout, /SHA-2 +1 place\n/);
 });
 
+test('a key in AWS KMS gets its own rule and advice', async () => {
+  const result = await scan(project({ 'A.java': 'import software.amazon.awssdk.services.kms.model.*; class A { Object a = SigningAlgorithmSpec.ECDSA_SHA_256; }', 'B.java': 'class B { enum KeySpec { RSA_2048 } Object a = KeySpec.RSA_2048; }' }));
+  const [finding, ...others] = result.detections.map(toFinding);
+  assert.deepEqual(others, []);
+  assert.equal(finding?.ruleId, 'ILVES-AWSKMS-ECDSA-SIGNATURE');
+  assert.match(finding?.fix ?? '', /ML_DSA_65/);
+  assert.deepEqual(finding?.recipes, []);
+});
+
 test('every recipe can be shown, and every finding has one', async () => {
   for (const name of recipeNames()) assert.ok(readRecipe(name).length > 0);
   assert.throws(() => readRecipe('constructor'));

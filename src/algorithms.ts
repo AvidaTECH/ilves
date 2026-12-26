@@ -8,10 +8,14 @@ export interface Algorithm {
   purpose: Purpose;
   /** The name as written in the code. */
   name: string;
+  service?: Service;
 }
 
+/** A cloud service that holds the key. It needs other fix advice than crypto in the code itself. */
+export type Service = 'AWS KMS';
+
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -24,6 +28,18 @@ const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(EdDSA|Ed25519|Ed448)$/i, 'EdDSA', 'signature'],
   [/^(XDH|X25519|X448)$/i, 'XDH', 'key-exchange'],
   [/^ELGAMAL$/i, 'ElGamal', 'encryption'],
+];
+
+/** Key specs and algorithms of AWS KMS, checked against the AWS SDK for Java 2.61.7 and for .NET 4.1.101. SM2 is an elliptic-curve algorithm. */
+const KMS_NAMES: [RegExp, Family, Purpose][] = [
+  [/^RSA_\d{4}$/, 'RSA', 'unknown'],
+  [/^RSASSA_/, 'RSA', 'signature'],
+  [/^(RSAES_|RSA_AES_KEY_WRAP)/, 'RSA', 'encryption'],
+  [/^(ECC_NIST_EDWARDS25519$|ED25519_)/, 'EdDSA', 'signature'],
+  [/^(ECC_|SM2$)/, 'EC', 'unknown'],
+  [/^(ECDSA_|SM2_?DSA$)/, 'ECDSA', 'signature'],
+  [/^SM2_?PKE$/, 'EC', 'encryption'],
+  [/^ECDH$/, 'ECDH', 'key-exchange'],
 ];
 
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
@@ -54,6 +70,10 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
     case 'key': {
       const match = KEY_NAMES.find(([pattern]) => pattern.test(name));
       return match ? found(match[1], match[2]) : null;
+    }
+    case 'kms': {
+      const match = KMS_NAMES.find(([pattern]) => pattern.test(name));
+      return match ? { ...found(match[1], match[2]), service: 'AWS KMS' } : null;
     }
     default:
       return null;

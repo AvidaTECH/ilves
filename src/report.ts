@@ -20,7 +20,7 @@ const SHOWN_PER_SEVERITY = 10;
 /** File names and code come from the scanned project, so control and invisible characters are removed before printing. */
 const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?');
 const plural = (count: number, word: string): string => count + ' ' + word + (count === 1 ? '' : 's');
-const purposeText = (finding: Finding): string => (finding.purpose === 'unknown' ? 'key with unclear purpose' : finding.purpose.replace('-', ' '));
+const purposeText = ({ purpose, service }: Finding): string => (purpose === 'unknown' ? 'key with unclear purpose' : purpose.replace('-', ' ')) + (service ? ' in ' + service : '');
 
 export function toText(report: Report, showAll: boolean): string {
   const main = report.findings.filter((finding) => !finding.inTests);
@@ -41,7 +41,8 @@ export function toText(report: Report, showAll: boolean): string {
     for (const title of new Set(group.map(purposeText))) {
       const same = group.filter((finding) => purposeText(finding) === title);
       lines.push('  Fix for ' + title + ': ' + (same[0]?.fix ?? ''));
-      lines.push('  Code examples: ' + [...new Set(same.flatMap((finding) => finding.recipes))].map((name) => 'ilves recipe ' + name).join(', '));
+      const recipes = [...new Set(same.flatMap((finding) => finding.recipes))];
+      if (recipes.length > 0) lines.push('  Code examples: ' + recipes.map((name) => 'ilves recipe ' + name).join(', '));
     }
   }
   if (report.otherCrypto) lines.push('', ...otherCryptoText(report.otherCrypto, showAll));
