@@ -12,10 +12,10 @@ export interface Algorithm {
 }
 
 /** A cloud service that holds the key. It needs other fix advice than crypto in the code itself. */
-export type Service = 'AWS KMS' | 'Azure Key Vault';
+export type Service = 'AWS KMS' | 'Azure Key Vault' | 'Google Cloud KMS';
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure' | 'google';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -50,6 +50,14 @@ const AZURE_NAMES: [RegExp, Family, Purpose][] = [
   [/^ES(256K?|384|512)$/, 'ECDSA', 'signature'],
   [/^RSA(15|OAEP(256)?)$/, 'RSA', 'encryption'],
   [/^(CKM)?RSAAESKEYWRAP(256|384)?$/, 'RSA', 'encryption'],
+];
+
+/** Key algorithms and import methods of Google Cloud KMS, in upper case without _. Checked against google/cloud/kms/v1/resources.proto on 26 December 2026. */
+const GOOGLE_NAMES: [RegExp, Family, Purpose][] = [
+  [/^RSASIGN/, 'RSA', 'signature'],
+  [/^RSA(DECRYPT)?OAEP/, 'RSA', 'encryption'],
+  [/^ECSIGNED25519$/, 'EdDSA', 'signature'],
+  [/^ECSIGN/, 'ECDSA', 'signature'],
 ];
 
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
@@ -93,6 +101,11 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
       const plain = name.toUpperCase().replace(/[-_]/g, '');
       const match = AZURE_NAMES.find(([pattern]) => pattern.test(plain));
       return match ? { ...found(match[1], match[2]), service: 'Azure Key Vault' } : null;
+    }
+    case 'google': {
+      const plain = name.toUpperCase().replaceAll('_', '');
+      const match = GOOGLE_NAMES.find(([pattern]) => pattern.test(plain));
+      return match ? { ...found(match[1], match[2]), service: 'Google Cloud KMS' } : null;
     }
     default:
       return null;

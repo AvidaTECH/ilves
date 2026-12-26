@@ -69,8 +69,8 @@ export function classifyOtherConstant(name: string): OtherAlgorithm[] {
   const jose = /^(HS|RS|PS|ES)(256|384|512)K?$/.exec(name);
   if (jose) return classifyOther(jose[1] === 'HS' ? 'HmacSHA256' : 'SHA256');
   if (/^A(128|192|256)(GCM|KW|CBC)/i.test(name)) return classifyOther(/HS\d/.test(name) ? 'AES HmacSHA256' : 'AES');
-  // The default key of AWS KMS is an AES-256 key. Azure calls its AES keys 'oct'.
-  if (/^(SYMMETRIC_DEFAULT|OCT(_?HSM)?)$/i.test(name)) return classifyOther('AES');
+  // The default key of AWS KMS is an AES-256 key, and so is the one of Google Cloud KMS. Azure calls its AES keys 'oct'.
+  if (/^(SYMMETRIC_DEFAULT|GOOGLE_?SYMMETRIC_?ENCRYPTION|OCT(_?HSM)?)$/i.test(name)) return classifyOther('AES');
   return classifyOther(name);
 }
 
@@ -85,7 +85,8 @@ export const OTHER_NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'Mac', member: 'getInstance', packages: JCA, arg: 0, kind: 'mac' },
     { type: 'KeyGenerator', member: 'getInstance', packages: JCA, arg: 0, kind: 'secret' },
     { type: 'SecretKeyFactory', member: 'getInstance', packages: JCA, arg: 0, kind: 'secret' },
-    { type: 'SecretKeySpec', member: 'new', packages: JCA, arg: -1, kind: 'secret' },  ],
+    { type: 'SecretKeySpec', member: 'new', packages: JCA, arg: -1, kind: 'secret' },
+  ],
   dotnet: [
     { type: 'HashAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'hash' },
     { type: 'HMAC', member: 'Create', packages: NET, arg: 0, kind: 'mac' },

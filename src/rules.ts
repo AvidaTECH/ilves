@@ -26,6 +26,8 @@ const BC_NET = ['Org.BouncyCastle'];
 const NET = ['System.Security.Cryptography'];
 const AZURE_JAVA = ['com.azure.security.keyvault.keys'];
 const AZURE_NET = ['Azure.Security.KeyVault.Keys'];
+/** Google Cloud KMS for Java and .NET. The second package of each is the older REST library, which takes names as text. */
+export const GOOGLE_PACKAGES = ['com.google.cloud.kms.v1', 'com.google.api.services.cloudkms', 'Google.Cloud.Kms.V1', 'Google.Apis.CloudKMS'];
 /** Azure types that hold constants and can also be made from text. */
 const AZURE_TYPES = ['KeyType', 'SignatureAlgorithm', 'EncryptionAlgorithm', 'KeyWrapAlgorithm', 'SecureKeyWrapAlgorithm', 'KeyExportEncryptionAlgorithm'];
 
@@ -39,6 +41,8 @@ export const NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'KEM', member: 'getInstance', packages: JCA, arg: 0, kind: 'kem' },
     { type: 'JcaContentSignerBuilder', member: 'new', packages: BC_JAVA, arg: 0, kind: 'signature' },
     ...AZURE_TYPES.map((type): NamedApi => ({ type, member: 'fromString', packages: AZURE_JAVA, arg: 0, kind: 'azure' })),
+    { type: 'CryptoKeyVersionAlgorithm', member: 'valueOf', packages: GOOGLE_PACKAGES, arg: 0, kind: 'google' },
+    { type: 'ImportMethod', member: 'valueOf', packages: GOOGLE_PACKAGES, arg: 0, kind: 'google' },
   ],
   dotnet: [
     { type: 'AsymmetricAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'key' },
@@ -230,7 +234,9 @@ export const KMS_PACKAGES = ['software.amazon.awssdk.services.kms', 'com.amazona
 export const CLOUD_CONSTANTS: { service: Service; kind: NameKind; packages: string[]; holders: string[] }[] = [
   { service: 'AWS KMS', kind: 'kms', packages: KMS_PACKAGES, holders: ['KeySpec', 'CustomerMasterKeySpec', 'DataKeyPairSpec', 'SigningAlgorithmSpec', 'EncryptionAlgorithmSpec', 'KeyAgreementAlgorithmSpec', 'WrappingKeySpec', 'AlgorithmSpec'] },
   { service: 'Azure Key Vault', kind: 'azure', packages: [...AZURE_JAVA, ...AZURE_NET], holders: AZURE_TYPES },
+  { service: 'Google Cloud KMS', kind: 'google', packages: GOOGLE_PACKAGES, holders: ['CryptoKeyVersionAlgorithm', 'ImportMethod'] },
 ];
+export const GOOGLE_SETTER = /^set(Algorithm|ImportMethod)$/;
 /** Request methods that also take the name as text, such as keySpec("RSA_2048"). */
 export const KMS_SETTER = /^(with|set)?(KeySpec|CustomerMasterKeySpec|KeyPairSpec|SigningAlgorithm|EncryptionAlgorithm|KeyAgreementAlgorithm|WrappingKeySpec|WrappingAlgorithm)$/i;
 
