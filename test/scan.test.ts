@@ -174,6 +174,9 @@ test('the grade is not better than what was checked', async () => {
   assert.equal(await graded(ecdh + ' Signature.getInstance("ML-DSA");'), 'D');
   assert.equal(await graded('Signature.getInstance(System.getenv("ALG"));'), 'B');
   assert.equal(await graded('Signature.getInstance("ML-DSA");'), 'A');
+  assert.equal(await graded('KEM.getInstance("DHKEM");'), 'D');
+  assert.equal(await graded('KEM.getInstance("ML-KEM");'), 'A');
+  assert.equal(await graded('KEM.getInstance(System.getenv("ALG"));'), 'B');
 });
 
 test('skips build output but not packages with the same name', async () => {

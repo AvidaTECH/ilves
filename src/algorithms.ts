@@ -79,6 +79,8 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
       if (/^(DH|DIFFIE-?HELLMAN)/i.test(name)) return found('DH', 'key-exchange');
       return null;
     }
+    case 'kem':
+      return /^DHKEM/i.test(name) ? found('ECDH', 'key-exchange') : null;
     case 'key': {
       const match = KEY_NAMES.find(([pattern]) => pattern.test(name));
       return match ? found(match[1], match[2]) : null;
