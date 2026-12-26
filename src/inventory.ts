@@ -13,7 +13,7 @@ export interface OtherAlgorithm {
 }
 
 /** Name kinds that never hold a quantum-vulnerable algorithm. */
-export const OTHER_KINDS = new Set<NameKind>(['hash', 'mac', 'secret', 'kem']);
+export const OTHER_KINDS = new Set<NameKind>(['hash', 'mac', 'secret']);
 
 // The order matters: a matched part of a name is not matched again, so DESede is not also DES.
 const PATTERNS: [RegExp, string, Primitive, 'weak'?][] = [
@@ -85,9 +85,7 @@ export const OTHER_NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'Mac', member: 'getInstance', packages: JCA, arg: 0, kind: 'mac' },
     { type: 'KeyGenerator', member: 'getInstance', packages: JCA, arg: 0, kind: 'secret' },
     { type: 'SecretKeyFactory', member: 'getInstance', packages: JCA, arg: 0, kind: 'secret' },
-    { type: 'SecretKeySpec', member: 'new', packages: JCA, arg: -1, kind: 'secret' },
-    { type: 'KEM', member: 'getInstance', packages: JCA, arg: 0, kind: 'kem' },
-  ],
+    { type: 'SecretKeySpec', member: 'new', packages: JCA, arg: -1, kind: 'secret' },  ],
   dotnet: [
     { type: 'HashAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'hash' },
     { type: 'HMAC', member: 'Create', packages: NET, arg: 0, kind: 'mac' },

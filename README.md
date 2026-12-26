@@ -75,7 +75,7 @@ Exit codes: 0 finished, 1 findings at or above `--fail-on`, 2 could not scan or 
 
 ## What it finds
 
-RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal.
+RSA, DSA, Diffie-Hellman, ECDH (also as DHKEM), ECDSA, EdDSA, X25519/X448 and ElGamal.
 
 | Language | Libraries |
 |---|---|
@@ -114,6 +114,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
 - Reports a syntax error for a few new Java forms, such as code before `super(...)`, and for some rare Kotlin forms. It still reads the rest of the file, but can miss findings near the error.
+- Does not know when ML-DSA is combined with RSA or an elliptic curve in one signature. The older part can be reported as if it stood alone.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
 
 ## Planned

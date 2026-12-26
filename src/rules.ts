@@ -36,6 +36,7 @@ export const NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'Signature', member: 'getInstance', packages: JCA, arg: 0, kind: 'signature' },
     { type: 'Cipher', member: 'getInstance', packages: JCA, arg: 0, kind: 'cipher' },
     { type: 'KeyAgreement', member: 'getInstance', packages: JCA, arg: 0, kind: 'agreement' },
+    { type: 'KEM', member: 'getInstance', packages: JCA, arg: 0, kind: 'kem' },
     { type: 'JcaContentSignerBuilder', member: 'new', packages: BC_JAVA, arg: 0, kind: 'signature' },
     ...AZURE_TYPES.map((type): NamedApi => ({ type, member: 'fromString', packages: AZURE_JAVA, arg: 0, kind: 'azure' })),
   ],
