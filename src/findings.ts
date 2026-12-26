@@ -55,9 +55,11 @@ const KMS_FIXES: Record<Purpose, string> = {
   unknown: 'Find out what the key is for. For signatures in AWS KMS, ' + KMS_DSA + ' For key exchange, ' + KMS_KEM + KMS_NEW_KEY,
 };
 
-function severityOf(detection: Detection): Severity {
-  if (detection.purpose === 'key-exchange' && detection.nearPostQuantum) return 'low';
-  return detection.purpose === 'encryption' || detection.purpose === 'key-exchange' ? 'high' : 'medium';
+/** The severity of a rule. A single finding can be lower, when it may be half of a hybrid. */
+export const usualSeverity = (purpose: Purpose): Severity => (purpose === 'encryption' || purpose === 'key-exchange' ? 'high' : 'medium');
+
+function severityOf({ purpose, nearPostQuantum }: Detection): Severity {
+  return purpose === 'key-exchange' && nearPostQuantum ? 'low' : usualSeverity(purpose);
 }
 
 export function toFinding(detection: Detection & { inTests: boolean }): Finding {

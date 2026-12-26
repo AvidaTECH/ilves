@@ -149,6 +149,7 @@ test('command line: exit codes and reports', () => {
   assert.equal(run('scan', join(root, 'missing')).status, 2);
   assert.equal(run('scan', root, '--unknown').status, 2);
   assert.equal(JSON.parse(readFileSync(sarif, 'utf8')).runs[0].results[0].ruleId, 'ILVES-RSA-SIGNATURE');
+  assert.equal(JSON.parse(readFileSync(sarif, 'utf8')).runs[0].tool.driver.rules[0].defaultConfiguration.level, 'warning');
   assert.equal(JSON.parse(readFileSync(json, 'utf8')).grade, 'C');
   const cbom = join(root, 'out.cbom.json');
   run('scan', root, '--cbom', cbom);
