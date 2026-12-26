@@ -4,6 +4,7 @@
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
 - [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
+- [JavaScript and TypeScript](#javascript-and-typescript), Ilves only
 
 ## Independent Java test
 
@@ -143,3 +144,43 @@ All 18 misses were in one repo, and none was about Nimbus:
 - The parser does not know Kotlin's context parameters and lost the code around them.
 
 Both are fixed. Ilves now finds all 156, but that is no longer a fair test. The other repos on this page were scanned again after the folder fix, and their results did not change.
+
+## JavaScript and TypeScript
+
+**On code it had not seen, Ilves found about a quarter of the places in product code.** Support for these languages is early.
+
+Run on 26 December 2026 in two rounds. Each time, a separate AI agent chose the repos and froze the answer list. It had no access to the rules, only to a short description of the project. The lists count every place that uses or names a quantum-vulnerable algorithm, also when only the key decides which one. No other tool was tested.
+
+### Second round
+
+Run after the fixes from the first round, on new repos.
+
+| Repo | Commit | First run, outside test code | After fixes, outside test code |
+|---|---|---|---|
+| medplum/medplum (TypeScript) | `55f889b` | 5/37 | 21/37 |
+| mailvelope/mailvelope (JavaScript) | `f6e849c` | 19/40 | 22/40 |
+| boxyhq/jackson (TypeScript) | `e13ed65` | 2/20 | 10/20 |
+| **Total** | | **26/97** | **53/97** |
+
+- **The first run is the fair result.** It also listed 13 more places as not checked. In test code it found 73 of 81.
+- **The fixes** cover SAML libraries, settings such as `jwsAlg: 'RS256'`, and constants shared between packages of one repository. They were written after seeing the answers. After them, Ilves lists 12 more places as not checked, and finds 75 of 81 in test code.
+- **No false alarms.** The first run had one finding that was not on the list, and the run after the fixes had four. All were read by hand and are real.
+- **When only the key decided the algorithm**, any algorithm counted as right. This is so for about half of the list.
+- The list has 48 more places marked as optional, which are not in the table. Ilves finds 4 of them after the fixes.
+
+### First round
+
+| Repo | Commit | First run, outside test code | After fixes, outside test code |
+|---|---|---|---|
+| padloc/padloc (TypeScript) | `779d1a6` | 7/37 | 23/37 |
+| cryptpad/cryptpad (JavaScript) | `6d98ed6` | 0/42 | 42/42 |
+| zone-eu/wildduck (JavaScript) | `1602e63` | 4/17 | 6/17 |
+| misskey-dev/misskey (TypeScript) | `47f2f63` | 3/17 | 6/17 |
+| **Total** | | **14/113** | **77/113** |
+
+- **The first run was weak.** Ilves did not know common ways to load TweetNaCl, `window.crypto && window.crypto.subtle`, `Object.assign` for options, or the numbers that passkeys use for algorithms.
+- **The second result is not a fair test.** The fixes were written after seeing the answers. The second round above shows how they did on new repos.
+- **No false alarms.** One finding was not on the list. It was read by hand and is real.
+- **What it still misses:** calls through an interface of the project itself, packages it does not know, and a key type that is only in the key. It lists 10 of the 36 missed places as not checked.
+- In test code it found 21 of 55 in the first run and 35 of 55 after the fixes.
+- The list has 39 more places marked as optional, such as hand-written maths and `openssl` commands. They are not in the table. Ilves finds 1 of them.

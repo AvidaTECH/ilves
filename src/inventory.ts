@@ -97,14 +97,22 @@ export const OTHER_NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'GeneratorUtilities', member: 'GetKeyGenerator', packages: BC_NET, arg: 0, kind: 'secret' },
     { type: 'ParameterUtilities', member: 'CreateKeyParameter', packages: BC_NET, arg: 0, kind: 'secret' },
   ],
+  node: [
+    { type: 'crypto', member: 'createHash', packages: ['crypto'], arg: 0, kind: 'hash' },
+    { type: 'crypto', member: 'hash', packages: ['crypto'], arg: 0, kind: 'hash' },
+    { type: 'crypto', member: 'createHmac', packages: ['crypto'], arg: 0, kind: 'mac' },
+    { type: 'crypto', member: 'createCipheriv', packages: ['crypto'], arg: 0, kind: 'secret' },
+    { type: 'crypto', member: 'createDecipheriv', packages: ['crypto'], arg: 0, kind: 'secret' },
+  ],
 };
 
 /** A helper that returns one of the types below must be in a file that uses these packages: 'Mac' can also be a network address. */
-export const OTHER_PACKAGES: Record<Platform, string[]> = { jvm: JCA, dotnet: [...NET, ...BC_NET] };
+export const OTHER_PACKAGES: Record<Platform, string[]> = { jvm: JCA, dotnet: [...NET, ...BC_NET], node: ['crypto'] };
 
 export const OTHER_RETURNED_KIND: Record<Platform, Record<string, NameKind>> = {
   jvm: { MessageDigest: 'hash', Mac: 'mac', KeyGenerator: 'secret', SecretKeyFactory: 'secret' },
   dotnet: { HashAlgorithm: 'hash', IDigest: 'hash', IMac: 'mac', SymmetricAlgorithm: 'secret' },
+  node: {},
 };
 
 /** A type whose name, or whose 'means' text, says which algorithm it is. */
@@ -184,6 +192,7 @@ export const OTHER_CONSTRUCTORS: Record<Platform, Map<string, OtherType>> = {
     ]),
     ...types(['Azure.Security.KeyVault.Keys'], [['createoctkeyoptions', 'AES']]),
   ]),
+  node: new Map(),
 };
 
 /** Static calls, keyed by type. An empty member list means any member. */
@@ -218,6 +227,16 @@ export const OTHER_STATIC: Record<Platform, Map<string, OtherType & { members: s
     ['Microsoft.AspNetCore.Cryptography', 'KeyDerivation', 'PBKDF2', 'Pbkdf2'],
     ['BCrypt.Net', 'BCrypt', 'BCRYPT', 'HashPassword Verify EnhancedHashPassword EnhancedVerify'],
   ]),
+  node: statics([
+    ['crypto', 'crypto', 'PBKDF2', 'pbkdf2 pbkdf2Sync'],
+    ['bcrypt', 'bcrypt', 'BCRYPT', 'hash hashSync compare compareSync'],
+    ['bcryptjs', 'bcryptjs', 'BCRYPT', 'hash hashSync compare compareSync'],
+    ['argon2', 'argon2', 'ARGON2', 'hash verify'],
+    ['crypto-js', 'AES', 'AES', 'encrypt decrypt'],
+    ['crypto-js', 'TripleDES', '3DES', 'encrypt decrypt'],
+    ['crypto-js', 'DES', 'DES', 'encrypt decrypt'],
+    ['crypto-js', 'RC4', 'RC4', 'encrypt decrypt'],
+  ]),
 };
 
 function statics(entries: [string, string, string, string][]): Map<string, OtherType & { members: string[] }> {
@@ -232,6 +251,7 @@ export const NAMED_BY_MEMBER: Record<Platform, { type: string; packages: string[
     { type: 'Algorithm', packages: ['com.auth0.jwt'] },
   ],
   dotnet: [],
+  node: [{ type: 'crypto-js', packages: ['crypto-js'] }],
 };
 
 export const OTHER_CONSTANTS: Record<Platform, ConstantRule[]> = {
@@ -245,4 +265,5 @@ export const OTHER_CONSTANTS: Record<Platform, ConstantRule[]> = {
     { holder: 'SecretKeyFactoryAlgorithm', packages: ['org.springframework.security'] },
   ],
   dotnet: [...JWT_CONSTANTS.dotnet, { holder: 'JweEncryption', packages: ['Jose'] }, { holder: 'HashAlgorithmName', packages: NET }],
+  node: [],
 };

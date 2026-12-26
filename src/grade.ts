@@ -11,7 +11,7 @@ export function notFullyRead({ skipped, filesWithSyntaxErrors }: Pick<ScanResult
   return new Set([...skipped.map((file) => file.path), ...filesWithSyntaxErrors].filter((path) => !isTestPath(path))).size;
 }
 
-/** See docs/grading.md. Test code does not count. 'notChecked' is the number of calls and files that Ilves could not check. Returns null when there was nothing to scan. */
+/** See docs/grading.md. Test code does not count. 'notChecked' is the number of calls and files that Ilves could not check, or not well enough. Returns null when there was nothing to scan. */
 export function gradeOf(findings: Finding[], notChecked: number, filesScanned: number): Grade | null {
   if (filesScanned === 0) return null;
   const counted = findings.filter((finding) => !finding.inTests);
