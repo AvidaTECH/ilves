@@ -110,8 +110,22 @@ test('marks test code and leaves it out of the grade', async () => {
   const result = await scan(project({ 'src/test/java/ATest.java': 'import javax.crypto.*; class ATest { void m() throws Exception { Cipher.getInstance("RSA"); } }' }));
   const findings = result.detections.map(toFinding);
   assert.equal(findings[0]?.inTests, true);
-  assert.equal(gradeOf(findings, result.filesScanned), 'A');
-  assert.equal(gradeOf([], 0), null);
+  assert.equal(gradeOf(findings, 0, result.filesScanned), 'A');
+  assert.equal(gradeOf([], 0, 0), null);
+});
+
+test('the grade is not better than what was checked', async () => {
+  const ecdh = 'KeyAgreement.getInstance("ECDH");';
+  const graded = async (body: string): Promise<string | null> => {
+    const result = await scan(project({ 'A.java': 'import java.security.*; import javax.crypto.*; class A { void m(String chosen) throws Exception { ' + body + ' } }' }));
+    return gradeOf(result.detections.map(toFinding), result.unresolved.length, result.filesScanned);
+  };
+  assert.equal(await graded(ecdh), 'D');
+  assert.equal(await graded(ecdh + ' KEM.getInstance("ML-KEM");'), 'B');
+  // ML-DSA only signs, so it is not the other half of a key exchange.
+  assert.equal(await graded(ecdh + ' Signature.getInstance("ML-DSA");'), 'D');
+  assert.equal(await graded('Signature.getInstance(System.getenv("ALG"));'), 'B');
+  assert.equal(await graded('Signature.getInstance("ML-DSA");'), 'A');
 });
 
 test('skips build output but not packages with the same name', async () => {

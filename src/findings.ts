@@ -77,7 +77,7 @@ function severityOf({ purpose, nearPostQuantum }: Detection): Severity {
 export function toFinding(detection: Detection & { inTests: boolean }): Finding {
   const { family, purpose, service } = detection;
   const severity = severityOf(detection);
-  const hybridNote = severity === 'low' ? ' This file also uses a post-quantum algorithm, so this may be one half of a hybrid, which is fine. Please check.' : '';
+  const hybridNote = severity === 'low' ? ' This file also uses a post-quantum key exchange, so this may be one half of a hybrid, which is fine. Please check.' : '';
   return {
     ...detection,
     ruleId: 'ILVES-' + (service ? service.toUpperCase().replaceAll(' ', '') + '-' : '') + family.toUpperCase() + '-' + (purpose === 'unknown' ? 'KEY' : purpose.toUpperCase()),

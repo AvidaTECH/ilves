@@ -102,7 +102,7 @@ Kotlin code can use the Java examples. They show the new crypto. They do not mig
 
 | A | B | C | D | F |
 |---|---|---|---|---|
-| Nothing found | Possible hybrids only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
+| Nothing found, all checked | Possible hybrids or unchecked calls only | Signatures or unclear keys | 1 to 5 encryption or key exchange findings | More than 5 |
 
 The grade is a summary of what Ilves found in code, not a security certification. See [how it works](docs/grading.md).
 

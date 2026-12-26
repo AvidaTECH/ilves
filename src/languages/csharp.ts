@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_NAME, withoutQuotes, type Expr, type Method, type SourceFile } from '../model.ts';
+import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_KEM, withoutQuotes, type Expr, type Method, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -206,7 +206,7 @@ export function readCSharp(root: Node, path: string): SourceFile {
         const path = fullPath(pathOf(node));
         if (!path.includes('?')) {
           file.refs.push({ path, line: lineOf(node), compared: scope.compared });
-          if (POST_QUANTUM_NAME.test(node.text)) file.mentionsPostQuantum = true;
+          if (POST_QUANTUM_KEM.test(node.text)) file.mentionsPostQuantumKem = true;
           return;
         }
         break;
@@ -230,7 +230,7 @@ export function readCSharp(root: Node, path: string): SourceFile {
         return;
       case 'identifier':
       case 'string_literal':
-        if (POST_QUANTUM_NAME.test(node.text)) file.mentionsPostQuantum = true;
+        if (POST_QUANTUM_KEM.test(node.text)) file.mentionsPostQuantumKem = true;
         return;
     }
     visitAll(named(node), scope);

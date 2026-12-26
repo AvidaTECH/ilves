@@ -96,7 +96,7 @@ async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
 async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
   const { detections, ...rest } = await scan(folder, allCrypto);
   const findings = detections.map(toFinding);
-  return { version, grade: gradeOf(findings, rest.filesScanned), ...rest, findings };
+  return { version, grade: gradeOf(findings, rest.unresolved.length, rest.filesScanned), ...rest, findings };
 }
 
 try {
