@@ -78,6 +78,9 @@ export function readCSharp(root: Node, path: string): SourceFile {
   file.hasSyntaxErrors = root.hasError;
 
   const firstBase = new Map<string, string>();
+  /** Short names from 'using Alg = Some.Library.SignatureAlgorithm;' and what they stand for. */
+  const aliases = new Map<string, string[]>();
+  const fullPath = (path: string[]): string[] => [...(aliases.get(path[0] ?? '') ?? path.slice(0, 1)), ...path.slice(1)];
 
   const visitAll = (nodes: Node[], scope: Scope): void => {
     for (const node of nodes) visit(node, scope);
@@ -98,7 +101,7 @@ export function readCSharp(root: Node, path: string): SourceFile {
   const recordNew = (node: Node, path: string[], scope: Scope): void => {
     const list = node.childForFieldName('arguments') ?? named(node).find((child) => child.type === 'argument_list');
     const args = list ? named(list) : [];
-    file.calls.push({ kind: 'new', path, args: args.map((arg) => toExpr(argumentValue(arg))), line: lineOf(node), cls: scope.cls, method: scope.method });
+    file.calls.push({ kind: 'new', path: fullPath(path), args: args.map((arg) => toExpr(argumentValue(arg))), line: lineOf(node), cls: scope.cls, method: scope.method });
     visitAll(named(node).filter((child) => child.type.endsWith('argument_list') || child.type === 'initializer_expression'), scope);
   };
 
@@ -116,7 +119,9 @@ export function readCSharp(root: Node, path: string): SourceFile {
     switch (node.type) {
       case 'using_directive': {
         const target = named(node).at(-1)?.text.replace(/\s/g, '') ?? '';
-        const isExact = node.childForFieldName('name') !== null || /\bstatic\b/.test(node.text);
+        const alias = node.childForFieldName('name')?.text;
+        if (alias) aliases.set(alias, target.replace(/^global::/, '').replace(/<.*$/, '').split('.'));
+        const isExact = alias !== undefined || /\bstatic\b/.test(node.text);
         file.imports.push((/^global\b/.test(node.text) ? 'global ' : '') + (isExact ? target : target + '.*'));
         return;
       }
@@ -181,7 +186,7 @@ export function readCSharp(root: Node, path: string): SourceFile {
       }
       case 'invocation_expression': {
         const callee = node.childForFieldName('function');
-        const path = pathOf(callee);
+        const path = fullPath(pathOf(callee));
         const args = named(node.childForFieldName('arguments') ?? node);
         const nameNode = callee?.childForFieldName('name') ?? callee ?? node;
         file.calls.push({ kind: 'call', path, args: args.map((arg) => toExpr(argumentValue(arg))), line: lineOf(nameNode), cls: scope.cls, method: scope.method });
@@ -198,7 +203,7 @@ export function readCSharp(root: Node, path: string): SourceFile {
         recordNew(node, [scope.method?.returns || '?'], scope);
         return;
       case 'member_access_expression': {
-        const path = pathOf(node);
+        const path = fullPath(pathOf(node));
         if (!path.includes('?')) {
           file.refs.push({ path, line: lineOf(node), compared: scope.compared });
           if (POST_QUANTUM_NAME.test(node.text)) file.mentionsPostQuantum = true;
@@ -212,7 +217,13 @@ export function readCSharp(root: Node, path: string): SourceFile {
           return;
         }
         break;
-      case 'switch_expression_arm':
+      case 'switch_expression_arm': {
+        // In 'pattern => value' only the pattern is a comparison.
+        const value = named(node).at(-1);
+        visitAll(named(node).slice(0, -1), { ...scope, compared: true });
+        if (value) visit(value, scope);
+        return;
+      }
       case 'constant_pattern':
       case 'case_switch_label':
         visitAll(named(node), { ...scope, compared: true });
