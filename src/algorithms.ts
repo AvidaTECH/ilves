@@ -12,10 +12,10 @@ export interface Algorithm {
 }
 
 /** A cloud service that holds the key. It needs other fix advice than crypto in the code itself. */
-export type Service = 'AWS KMS';
+export type Service = 'AWS KMS' | 'Azure Key Vault';
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem' | 'kms' | 'azure';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -40,6 +40,16 @@ const KMS_NAMES: [RegExp, Family, Purpose][] = [
   [/^(ECDSA_|SM2_?DSA$)/, 'ECDSA', 'signature'],
   [/^SM2_?PKE$/, 'EC', 'encryption'],
   [/^ECDH$/, 'ECDH', 'key-exchange'],
+];
+
+/** Key types and algorithms of Azure Key Vault, in upper case without - and _. Checked against azure-security-keyvault-keys 4.13.2 for Java and Azure.Security.KeyVault.Keys 4.11.0 for .NET. */
+const AZURE_NAMES: [RegExp, Family, Purpose][] = [
+  [/^RSA(HSM)?$/, 'RSA', 'unknown'],
+  [/^EC(HSM)?$/, 'EC', 'unknown'],
+  [/^[RP]S(256|384|512)$/, 'RSA', 'signature'],
+  [/^ES(256K?|384|512)$/, 'ECDSA', 'signature'],
+  [/^RSA(15|OAEP(256)?)$/, 'RSA', 'encryption'],
+  [/^(CKM)?RSAAESKEYWRAP(256|384)?$/, 'RSA', 'encryption'],
 ];
 
 /** Returns the quantum-vulnerable algorithm behind a name, or null when there is none. */
@@ -74,6 +84,11 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
     case 'kms': {
       const match = KMS_NAMES.find(([pattern]) => pattern.test(name));
       return match ? { ...found(match[1], match[2]), service: 'AWS KMS' } : null;
+    }
+    case 'azure': {
+      const plain = name.toUpperCase().replace(/[-_]/g, '');
+      const match = AZURE_NAMES.find(([pattern]) => pattern.test(plain));
+      return match ? { ...found(match[1], match[2]), service: 'Azure Key Vault' } : null;
     }
     default:
       return null;
