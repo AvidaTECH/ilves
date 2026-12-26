@@ -1,7 +1,7 @@
 import type { Unresolved } from './engine.ts';
 import type { ScanResult } from './scan.ts';
 import type { SkippedFile } from './files.ts';
-import { SEVERITIES, type Finding, type Severity } from './findings.ts';
+import { SEVERITIES, usualSeverity, type Finding, type Severity } from './findings.ts';
 import { GRADE_NOTE, type Grade } from './grade.ts';
 
 export interface Report {
@@ -97,6 +97,8 @@ export function toSarif(report: Report): string {
               id,
               shortDescription: { text: sample.family + ', ' + purposeText(sample) },
               help: { text: sample.fix },
+              // SonarQube takes its security severity from here.
+              defaultConfiguration: { level: SARIF_LEVEL[usualSeverity(sample.purpose)] },
             })),
           },
         },

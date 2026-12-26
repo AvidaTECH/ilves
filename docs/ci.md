@@ -67,4 +67,17 @@ The metrics contain the project name, which is the name of the scanned folder, a
 
 ## SonarQube
 
-SonarQube can import SARIF files with `sonar.sarifReportPaths=ilves.sarif`. We have not tested this yet.
+Run Ilves before the SonarQube scanner, then give the scanner the report:
+
+```sh
+ilves scan . --sarif ilves.sarif
+sonar-scanner -Dsonar.sarifReportPaths=ilves.sarif
+```
+
+Run both from the same folder, so that the file paths match. The findings appear as security issues from the tool "Ilves".
+
+Tested on 26 December 2026 with SonarQube Community Build 26.12 and its command line scanner. All 31 findings of a small Java, Kotlin and C# project arrived with the right file, line and text.
+
+- This needs an Ilves version after 0.2.0 for the right security severity. With 0.2.0, SonarQube shows every finding as medium.
+- SonarQube takes the security severity from the rule. A possible hybrid, which Ilves reports as low, is shown as high.
+- We have not tested the SonarQube scanners for Maven, Gradle and .NET.
