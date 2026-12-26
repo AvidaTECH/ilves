@@ -63,8 +63,12 @@ function importedModule(from: string, source: string): string {
 /** Packed libraries are not always named '.min.js'. Code that people write has short lines. */
 export const isMinified = (text: string): boolean => text.length > 20_000 && text.length / text.split('\n').length > 500;
 
-/** The grammar does not know 'export type * from', which only passes on types. The text keeps its length, so positions stay right. */
-export const rewriteScript = (text: string): string => text.replace(/^(\s*export )type(?= +\*)/gm, '$1    ');
+/**
+ * The grammar does not know 'export type * from' and 'load<typeof import('./keys')>()', which only pass on types. The
+ * text keeps its length, so positions stay right.
+ */
+export const rewriteScript = (text: string): string =>
+  text.replace(/^(\s*export )type(?= +\*)/gm, '$1    ').replace(/(<\s*typeof )(import\((?:'[^'\n]*'|"[^"\n]*")\))/g, (_, before: string, type: string) => before + 'x'.padEnd(type.length));
 
 export function readScript(root: Node, path: string, language: LanguageId): SourceFile {
   const file = emptyFile(path, language);

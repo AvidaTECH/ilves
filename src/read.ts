@@ -4,7 +4,7 @@ import { MAX_FILE_BYTES, readSource, type FoundFile } from './files.ts';
 import type { LanguageId, SourceFile } from './model.ts';
 import { createReader } from './parser.ts';
 
-/** The parsed copies of one file, or the reason why there are none. */
+/** The parsed copies of one file, or the reason why there are none. A packed JavaScript file is left out and has no copies. */
 export type Parsed = SourceFile[] | 'unreadable' | 'too complex';
 
 export interface WorkerInput {
@@ -31,8 +31,7 @@ export async function fileReader(root: string, languages: LanguageId[]): Promise
     for (const { path, language, folder } of files) {
       const text = await readSource(root, path, buffer);
       try {
-        const parsed = text === null ? [] : read(text, path, language, folder);
-        results.push(parsed.length > 0 ? parsed : 'unreadable');
+        results.push(text === null ? 'unreadable' : read(text, path, language, folder));
       } catch {
         results.push('too complex');
         // A parser that failed halfway may be in a bad state.

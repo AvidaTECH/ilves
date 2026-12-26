@@ -27,7 +27,7 @@ const ADAPTERS: Record<LanguageId, Adapter> = {
   go: { grammar: 'tree-sitter-go', wasm: 'tree-sitter-go.wasm', read: readGo, split: (text) => [rewriteGo(text)] },
   // The 'tsx' grammar reads JavaScript, JSX and TSX. Plain TypeScript needs its own, because '<T>value' would look like JSX.
   javascript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-tsx.wasm', read: (root, path) => readScript(root, path, 'javascript'), split: (text) => (isMinified(text) ? [] : [rewriteScript(text)]) },
-  typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => (isMinified(text) ? [] : [rewriteScript(text)]) },
+  typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => [rewriteScript(text)] },
 };
 
 /** Released builds carry their own grammars. A source checkout uses the ones in node_modules. */
@@ -50,7 +50,7 @@ export async function createReader(languages: Iterable<LanguageId>): Promise<(te
     const whole = text.replaceAll('\0', ' ');
     return (split?.(whole) ?? [whole]).flatMap((copy) => {
       const tree = parsers.get(language)?.parse(copy);
-      if (!tree) return [];
+      if (!tree) throw new Error('The parser gave no result');
       try {
         return [read(tree.rootNode, path, folder)];
       } finally {
