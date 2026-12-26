@@ -1,6 +1,6 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
-import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
+import type { Call, EnumConstant, Expr, Method, Param, SourceFile, Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
@@ -91,6 +91,7 @@ export function detect(files: SourceFile[], allCrypto = false): Detected {
 class Project {
   private readonly files: SourceFile[];
   private readonly fieldsByClass = new Map<string, { file: SourceFile; fields: Map<string, Variable> }[]>();
+  private readonly enumsByName = new Map<string, { file: SourceFile; constants: Map<string, EnumConstant> }[]>();
   private readonly parents = new Map<string, Set<string>>();
   private readonly methods = new Map<string, { file: SourceFile; method: Method }[]>();
   private readonly callsByName = new Map<string, { file: SourceFile; call: Call }[]>();
@@ -113,6 +114,7 @@ class Project {
     for (const file of files) {
       if (hasTopLevel(file)) push(this.topLevelFiles, file.namespace, file);
       for (const [cls, fields] of file.fields) push(this.fieldsByClass, cls, { file, fields });
+      for (const [cls, constants] of file.enums) push(this.enumsByName, cls, { file, constants });
       for (const [cls, bases] of file.parents) {
         const known = this.parents.get(cls) ?? new Set<string>();
         for (const base of bases) known.add(base);
@@ -259,8 +261,7 @@ class Project {
   private checkWrapperCalls(wrapper: Wrapper): void {
     for (const { file, call } of this.callsByName.get(wrapper.name) ?? []) {
       if (!accepts(wrapper.params, call) || !this.targets(file, call, wrapper)) continue;
-      const named = call.argNames?.indexOf(wrapper.params[wrapper.param]?.name) ?? -1;
-      const arg = named >= 0 ? call.args[named] : call.argNames?.[wrapper.param] ? undefined : call.args[wrapper.param];
+      const arg = argumentOf(call, wrapper.params, wrapper.param);
       if (arg) this.guard(file, () => this.checkName(file, call, arg, wrapper.kind, wrapper.api, 'medium', wrapper.guessed));
     }
   }
@@ -349,11 +350,47 @@ class Project {
   }
 
   private findField(cls: string, name: string, from: SourceFile): { variable: Variable; context: Context } | null {
-    const owners = (this.fieldsByClass.get(cls) ?? []).filter((owner) => owner.fields.has(name));
-    const imported = (file: SourceFile): boolean => from.imports.some((i) => i === file.namespace + '.' + cls || i === file.namespace + '.*') || file.namespace === from.namespace;
-    const owner = owners.find((o) => o.file === from) ?? owners.find((o) => o.file.path === from.path) ?? owners.find((o) => imported(o.file)) ?? (new Set(owners.map((o) => o.file.path)).size === 1 ? owners[0] : undefined);
+    const owner = this.nearest((this.fieldsByClass.get(cls) ?? []).filter((known) => known.fields.has(name)), cls, from);
     const variable = owner?.fields.get(name);
     return owner && variable ? { variable, context: { file: owner.file, cls, method: null } } : null;
+  }
+
+  /** Several files can have a class with the same name. This picks the one that 'from' means, or none. */
+  private nearest<T extends { file: SourceFile }>(owners: T[], cls: string, from: SourceFile): T | undefined {
+    const imported = (file: SourceFile): boolean => from.imports.some((i) => i === file.namespace + '.' + cls || i === file.namespace + '.*') || file.namespace === from.namespace;
+    return owners.find((o) => o.file === from) ?? owners.find((o) => o.file.path === from.path) ?? owners.find((o) => imported(o.file)) ?? (new Set(owners.map((o) => o.file.path)).size === 1 ? owners[0] : undefined);
+  }
+
+  /** Reads 'Alg.RSA.id()', 'Alg.RSA.id' and 'Alg.RSA.name()'. Returns null when the path does not name an enum constant. */
+  private resolveEnum(path: string[], context: Context, depth: number): Resolved | null {
+    const member = path.at(-1) ?? '';
+    const name = path.at(-2) ?? '';
+    const isName = member === 'name' || member === 'toString';
+    const variable = path.length === 2 ? this.findVariable(context, name)?.variable : undefined;
+    const imported = path.length === 2 && !variable ? context.file.imports.find((i) => i.endsWith('.' + name))?.split('.').at(-2) : undefined;
+    const cls = path.at(-3) ?? imported ?? this.typeOf(variable);
+    const owner = this.nearest(this.enumsByName.get(cls) ?? [], cls, context.file);
+    if (!owner) return null;
+    const declared = (this.methods.get(cls + '.' + member) ?? []).filter(({ file }) => file === owner.file);
+    const field = owner.file.fields.get(cls)?.get(member);
+    const nameOf = (constant: string, { call }: EnumConstant): Resolved['values'][number] => ({ text: constant, at: { file: owner.file.path, line: call.line } });
+    if (variable) return isName && declared.length === 0 && !field ? { values: [...owner.constants].map(([key, constant]) => nameOf(key, constant)), params: [] } : null;
+    const constant = owner.constants.get(name);
+    if (!constant) return null;
+
+    const inside = { file: owner.file, cls, method: null };
+    const special = constant.methods.filter((method) => method.name === member);
+    const shared = declared.map(({ method }) => method).filter((method) => ![...owner.constants.values()].some((other) => other.methods.includes(method)));
+    const results = (special.length > 0 ? special : shared).flatMap((method) => method.results.map((result) => this.resolve(result, { ...inside, method }, depth + 1)));
+    if (declared.length === 0 && field) results.push(this.resolveVariable({ variable: field, context: inside }, depth));
+    if (declared.length === 0 && !field && isName) return { values: [nameOf(name, constant)], params: [] };
+    // A constructor parameter has the value that this constant gives it.
+    const { values, params } = merge(results);
+    const given = params
+      .filter(({ method }) => method.name === '<init>' && accepts(method.params, constant.call))
+      .flatMap(({ method, index }) => argumentOf(constant.call, method.params, index) ?? method.params[index]?.fallback ?? [])
+      .map((arg) => this.resolve(arg, inside, depth + 1));
+    return merge([{ values, params: [] }, ...given]);
   }
 
   private resolve(expr: Expr, context: Context, depth: number): Resolved {
@@ -380,6 +417,8 @@ class Project {
           const found = this.findVariable(context, name) ?? this.findStaticImport(context.file, name);
           return found ? this.resolveVariable(found, depth) : none;
         }
+        const constant = this.resolveEnum(path, context, depth);
+        if (constant) return constant;
         const owner = path.at(-2) ?? '';
         const known = KNOWN_CONSTANTS.get(owner + '.' + name);
         if (known) return { values: [{ text: known, at: { file: context.file.path, line: expr.line } }], params: [] };
@@ -393,6 +432,8 @@ class Project {
       }
       case 'call': {
         const path = expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path;
+        const constant = path.length > 1 ? this.resolveEnum(path, context, depth) : null;
+        if (constant) return constant;
         if (path.length > 2) return none;
         const onValue = path.length === 2 && !/^[A-Z]/.test(path[0] ?? '');
         const owner = path.length === 2 ? (path[0] ?? '') : context.cls;
@@ -449,6 +490,12 @@ const hasTopLevel = (file: SourceFile): file is SourceFile & { topLevel: string 
 /** Parameters with a default value may be left out. */
 function accepts(params: Param[], call: Call): boolean {
   return call.args.length <= params.length && call.args.length >= params.filter((param) => !param.fallback).length;
+}
+
+/** The argument for a parameter, by its name or its position. */
+function argumentOf(call: Call, params: Param[], index: number): Expr | undefined {
+  const named = call.argNames?.indexOf(params[index]?.name) ?? -1;
+  return named >= 0 ? call.args[named] : call.argNames?.[index] ? undefined : call.args[index];
 }
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {

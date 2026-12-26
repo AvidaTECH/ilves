@@ -65,6 +65,8 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
       return null;
     }
     case 'signature': {
+      // A cipher such as RSA/ECB/PKCS1Padding, from a list that also has signature names.
+      if (/^RSA\/[^/]+\//i.test(name)) return null;
       if (/^(EdDSA|Ed25519|Ed448)/i.test(name)) return found('EdDSA', 'signature');
       if (/ECDSA|ECNR/i.test(name)) return found('ECDSA', 'signature');
       if (/RSA/i.test(name)) return found('RSA', 'signature');
