@@ -17,7 +17,7 @@ import { scan } from './scan.ts';
 const HELP = `Usage: ilves scan <folder or https URL> [options]
        ilves recipe <name>
 
-Finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript and TypeScript code.
+Finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript, TypeScript and Go code.
 
 Options:
   --json <file>          Write a JSON report

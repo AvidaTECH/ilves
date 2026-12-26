@@ -9,7 +9,7 @@
 | [Nimbus JOSE classes](#nimbus-jose-classes), outside test code | **29/37** | 37/37 |
 | [Independent Go test](#independent-go-test), quantum-vulnerable crypto | **14/20** | 16/20 |
 | [Independent Go test](#independent-go-test), all crypto | **44/70** | 63/70 |
-| [JavaScript and TypeScript](#javascript-and-typescript), third round | **17/111** | 47/111 |
+| [JavaScript and TypeScript](#javascript-and-typescript), third round | **17/111** | 61/111 |
 
 - **First run:** Ilves had never seen this code or its answers. Use these numbers to judge how it will do on your code.
 - **Now:** a new run on 26 December 2026 with commit `918019c`, which is newer than version 0.3.2. We had seen the answers when we made the changes, so these numbers only show what was fixed.
@@ -23,7 +23,7 @@ Details of each test:
 - [Java and C#](#java-and-c), with five other tools
 - [Kotlin](#kotlin), Ilves only
 - [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
-- [JavaScript and TypeScript](#javascript-and-typescript), Ilves only
+- [JavaScript and TypeScript](#javascript-and-typescript), with three other tools
 
 ## Independent Java test
 
@@ -193,7 +193,18 @@ Both are fixed. Ilves now finds all 156, but that is no longer a fair test. The 
 
 **On code it had not seen, Ilves found between 12% and 27% of the places in product code.** Support for these languages is early.
 
-Run on 26 December 2026 in three rounds. Each time, a separate AI agent chose the repos and froze the answer list. It had no access to the rules, only to a short description of the project. The lists count every place that uses or names a quantum-vulnerable algorithm, also when only the key decides which one. No other tool was tested.
+Run on 26 December 2026 in three rounds. Each time, a separate AI agent chose the repos and froze the answer list. It had no access to the rules, only to a short description of the project. The lists count every place that uses or names a quantum-vulnerable algorithm, also when only the key decides which one.
+
+**Other scanners on the same lists**, run by us later on the same day with their default settings. A place counts when a tool reports the same file and line, whatever algorithm it names.
+
+| Scanner | First round | Second round | Third round | Total |
+|---|---|---|---|---|
+| **Ilves, first run of each round** | 14/113 | **26/97** | 17/111 | **57/321** |
+| qScan 0.12.0 | 18/113 | 12/97 | **27/111** | **57/321** |
+| Quantum Scan 0.7.0 | **19/113** | 9/97 | 8/111 | 36/321 |
+| PQSwitch 1.0.10 | 0/113 | 0/97 | 0/111 | 0/321 |
+
+Ilves and qScan share the first place. In code files outside tests, qScan also reported 80 lines that are not on the lists, and Ilves 5. We read our 5 and they are real, but we did not read those of qScan. We made these lists for our own test, so they say less than an independent one.
 
 ### Third round
 
@@ -201,19 +212,20 @@ Run after new rules for about 30 more libraries, on new repos.
 
 | Repo | Commit | First run, outside test code | After fixes, outside test code |
 |---|---|---|---|
-| Ylianst/MeshCentral (JavaScript) | `9c62588` | 12/83 | 42/83 |
+| Ylianst/MeshCentral (JavaScript) | `9c62588` | 12/83 | 54/83 |
 | Chocobozzz/PeerTube (TypeScript) | `0f75cdc` | 4/16 | 4/16 |
-| documenso/documenso (TypeScript) | `1af8027` | 1/12 | 1/12 |
-| **Total** | | **17/111** | **47/111** |
+| documenso/documenso (TypeScript) | `1af8027` | 1/12 | 3/12 |
+| **Total** | | **17/111** | **61/111** |
 
 - **The first run is the fair result, and it is weak.** It also listed 4 more places as not checked.
-- **One repo dominates.** MeshCentral has 83 of the 111 places. It keeps its packages on shared objects, as in `obj.crypto = require('crypto')`, and Ilves did not follow that. It does now, which is the whole difference in the second column.
+- **One repo dominates.** MeshCentral has 83 of the 111 places. It keeps its packages on shared objects, as in `obj.crypto = require('crypto')`, and Ilves did not follow that. It does now, which is most of the difference in the second column.
 - **31 of the 111 places are calls to a helper of the project itself**, such as every call of a function that makes an RSA key. Ilves reports the crypto inside the helper, but not each of these calls.
-- **What else it misses:** TLS cipher lists (9 places), packages it does not know, and algorithms written as object identifiers.
+- **What else it missed:** TLS cipher settings, which are covered now, packages it does not know, and algorithms written as object identifiers.
 - **No false alarms.** Five findings of the first run were not on the list, and six after the fixes. All were read by hand and are real.
 - The agent saw the project instructions of Ilves, which describe its structure but not its rules.
 - The list has 150 more places marked as optional, which are not in the table. Ilves finds 8 of them after the fixes.
-- With all fixes so far, Ilves finds 63 of 97 in the second round and 91 of 113 in the first. These are not fair results.
+- With all fixes so far, Ilves finds 63 of 97 in the second round and 93 of 113 in the first. These are not fair results.
+- **Without the calls to helpers of the project itself**, the three rounds have 276 places. With all fixes, Ilves reports 208, lists 28 as not checked, and says nothing about 40.
 
 ### Second round
 

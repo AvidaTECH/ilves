@@ -406,6 +406,23 @@ test('JavaScript follows names through other files', async () => {
   assert.deepEqual((await scan(project(packages))).filesWithSyntaxErrors, []);
 });
 
+test('a name that only a test gives does not explain the product code', async () => {
+  const files = {
+    'src/keys.ts': "import { importPKCS8 } from 'jose';\nexport const load = (key: string, alg: string) => importPKCS8(key, alg);\n",
+    'src/keys.test.ts': "import { load } from './keys';\nload('key', 'RS256');\n",
+  };
+  const { unresolved } = await scan(project(files));
+  assert.deepEqual(unresolved.map((call) => call.file + ':' + call.line), ['src/keys.ts:2']);
+});
+
+test('a property with the same name does not hide a package on a shared object', async () => {
+  const files = {
+    'server.js': "module.exports = (obj) => { obj.push = require('web-push'); };\n",
+    'user.js': "module.exports = (parent, user) => {\n  user.push = user.push.length;\n  parent.push.sendNotification(user.target, 'x');\n};\n",
+  };
+  assert.deepEqual(await found(files), ['user.js:3 ECDSA signature', 'user.js:3 ECDH encryption']);
+});
+
 test('a JavaScript algorithm that no caller names is listed as not checked', async () => {
   const helper = 'import { generateKeyPairSync } from "node:crypto";\nexport const make = (type) => generateKeyPairSync(type, {});\n';
   const alone = await scan(project({ 'src/a.mjs': helper }));

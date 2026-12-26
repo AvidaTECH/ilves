@@ -2,9 +2,9 @@ import { classifyName, type Family, type NameKind, type Purpose, type Service } 
 import { GO_KEY_ARGUMENTS, GO_NAMED, GO_SETTINGS, GO_TYPES, GO_UNKNOWN, goConstant, goCreated, goFixed, goKey, isGoCryptoConstant, splitApi } from './go-rules.ts';
 import { isTestPath } from './files.ts';
 import { classifyGoCall, classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
-import type { Call, EnumConstant, Expr, Method, Param, Ref, SourceFile, Variable } from './model.ts';
+import { POST_QUANTUM_NAME, type Call, type EnumConstant, type Expr, type Method, type Param, type Ref, type SourceFile, type Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
-import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
+import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_OBJECTS, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -72,6 +72,8 @@ interface Wrapper {
   guessed: boolean;
   /** A call of this helper had a name, or is listed as not checked. */
   reached?: boolean;
+  /** The same, but only in test code. That says nothing about the product. */
+  reachedInTests?: boolean;
   /** Helpers around this one that pass the name on. */
   outer?: Wrapper[];
 }
@@ -179,6 +181,8 @@ class Project {
     // The second round reads 'obj.pki = obj.forge.pki', which needs the first.
     for (const round of [1, 2]) {
       const found = all.flatMap(({ file, name, path }) => {
+        // 'user.push = user.push.length' says nothing about the package that another object keeps as 'push'.
+        if (path.slice(0, -1).includes(name) && !isImported(file, path[0] ?? '')) return [];
         const target = isImported(file, path[0] ?? '') ? path : round === 2 ? this.withPackage(file, path) : path;
         const known = target !== path || isImported(file, path[0] ?? '');
         return known && !target[0]?.startsWith('./') ? [{ name, target }] : [];
@@ -209,7 +213,7 @@ class Project {
       this.guard(file, () => this.checkConstants(file));
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
-    for (const { place, wrapper } of this.passedIn) if (!isReached(wrapper)) this.unresolved.set(place.file + ':' + place.line, place);
+    for (const { place, wrapper } of this.passedIn) if (!isReached(wrapper, isTestPath(place.file))) this.unresolved.set(place.file + ':' + place.line, place);
     // Settings come last, because a call that receives them may already be reported.
     for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkProperty(file, item));
     for (const file of this.files) if (file.platform === 'node' || file.platform === 'go') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
@@ -328,12 +332,11 @@ class Project {
         this.checkSigner(file, call, api);
         return;
       }
-      const fixed = SCRIPT_FIXED.find(([pattern, , , unless]) => pattern.test(api) && !(unless && call.args[0]?.k === 'object' && call.args[0].props.some((prop) => prop.name === unless)));
+      const fixed = SCRIPT_FIXED.filter(([pattern, , , unless]) => pattern.test(api) && !(unless && call.args.some((arg) => arg.k === 'object' && arg.props.some((prop) => prop.name === unless))));
       // SAML requests are not signed when the key is empty.
       const unsigned = call.args[0]?.k === 'object' && call.args[0].props.some((prop) => prop.name === 'signingKey' && prop.value.k === 'str' && prop.value.v === '');
-      if (fixed && unsigned) return;
-      if (fixed) {
-        this.report(file, call.line, { family: fixed[1], purpose: fixed[2] }, fixed[1] === 'Classical' ? member : fixed[1], api, 'high', null);
+      if (fixed.length > 0) {
+        for (const [, family, purpose] of unsigned ? [] : fixed) this.report(file, call.line, { family, purpose }, family === 'Classical' ? member : family, api, 'high', null);
         return;
       }
       if (SCRIPT_UNKNOWN.test(api)) this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
@@ -351,6 +354,14 @@ class Project {
       this.report(file, call.line, method, method.family === 'Classical' ? member : method.family, member, 'high', null);
       return;
     }
+    // Key parameter 3 of a COSE key is its algorithm, as in 'key.set(3, -7)'.
+    if (member === 'set' && call.args.length === 2 && call.args[0]?.k === 'str' && call.args[0].v === '3' && call.args[1]) this.checkName(file, call, call.args[1], 'cose', 'COSE key', 'high', true);
+    const object = !imported && path.length === 2 ? this.madeBy(file, call, head) : null;
+    const known = object && SCRIPT_OBJECTS.find((rule) => rule.made.test(object) && rule.member.test(member));
+    if (known) {
+      this.report(file, call.line, known, known.family, object + ' ' + member, 'high', null);
+      return;
+    }
     const uses = SCRIPT_MEMBERS.find((known) => known.member.test(member) && this.isFrom(file, [], known.packages ?? []));
     const arg = call.args[0];
     if (uses && arg) {
@@ -362,6 +373,16 @@ class Project {
     const created = own(AZURE_CREATE, member);
     if (created) this.report(file, call.line, { family: created[0], purpose: created[1], service: 'Azure Key Vault' }, created[0], 'Azure Key Vault ' + member, 'high', null);
     if (member === 'createKey' && call.args[1]) this.checkName(file, call, call.args[1], 'azure', 'Azure Key Vault createKey', 'high', true);
+  }
+
+  /** The call that made the object in a variable, as in 'const cert = forge.pki.createCertificate()'. */
+  private madeBy(file: SourceFile, call: Call, name: string): string | null {
+    const found = this.findVariable({ file, cls: call.cls, method: call.method }, name);
+    for (const { expr } of found?.variable.values ?? []) {
+      const path = expr.k === 'call' ? this.withPackage(file, expr.path) : [];
+      if (path.length > 1 && isImported(file, path[0] ?? '')) return path.join('.');
+    }
+    return null;
   }
 
   /** A crypto service of the project that receives its settings, as in 'provider.sign(key, data, { algorithm: "RSA-PSS" })'. */
@@ -421,9 +442,26 @@ class Project {
     const name = call.path[1] ?? '';
     const arg = call.args[0];
     if (!arg) return;
+    if (/^(ciphers|ecdhCurve)$/.test(name)) this.checkTls(file, call, arg);
     const present = SCRIPT_PRESENT.find((rule) => rule.name === name && this.isFrom(file, [], rule.packages));
     if (present) this.report(file, call.line, { family: present.family, purpose: 'signature' }, name, present.api, 'high', null);
     for (const rule of SCRIPT_PROPERTIES) if (rule.member.test(name) && (!rule.packages || this.isFrom(file, [], rule.packages))) this.checkName(file, call, arg, rule.kind, rule.api + ' ' + name, 'high', true);
+  }
+
+  /** The TLS settings of Node.js, as in { ciphers: 'ECDHE-RSA-AES128-GCM-SHA256:!MD5' }. A family counts once for each setting. */
+  private checkTls(file: SourceFile, call: ListItem, arg: Expr): void {
+    this.steps = 0;
+    const joined = arg.k === 'call' && arg.path.length > 1 && arg.path.at(-1) === 'join';
+    const list: Expr = joined ? { k: 'ref', path: arg.path.slice(0, -1), line: call.line } : arg;
+    const found = new Map<Family, { purpose: Purpose; text: string; at: Location }>();
+    for (const { text, at } of this.resolve(list, { file, cls: call.cls, method: call.method }, 0).values) {
+      if (POST_QUANTUM_NAME.test(text)) return;
+      for (const part of text.split(/[\s:,]+/)) {
+        const known = classifyName(part, 'tls');
+        if (known && !found.has(known.family)) found.set(known.family, { purpose: known.purpose, text: part, at });
+      }
+    }
+    for (const [family, { purpose, text, at }] of found) this.report(file, call.line, { family, purpose }, text, 'TLS ' + call.path[1], 'high', at.file !== file.path || at.line !== call.line ? at : null);
   }
 
   /** Calls that mean crypto Shor's algorithm does not break. Returns true when the call is one of them. */
@@ -530,7 +568,8 @@ class Project {
       if (owner && !prop) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
     }
     const names = [...resolved.values, ...merge(fallbacks).values];
-    if (through && names.length > 0) through.reached = true;
+    const reached = isTestPath(file.path) ? 'reachedInTests' : 'reached';
+    if (through && names.length > 0) through[reached] = true;
     for (const { text, at } of names) {
       const source = at.file !== file.path || at.line !== call.line ? at : null;
       if (this.allCrypto) this.listOther(file, call.line, classifyOther(text), text, api, source);
@@ -543,7 +582,7 @@ class Project {
     if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed && !(optional && resolved.absent)) {
       const list = kind !== 'jwt' && OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
       list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
-      if (through) through.reached = true;
+      if (through) through[reached] = true;
     }
   }
 
@@ -1016,10 +1055,10 @@ const isImported = (file: SourceFile, head: string): boolean => file.imports.inc
 const isGoPackage = (name: string, file: SourceFile): boolean => name === file.namespace || file.imports.includes(name);
 
 /** True when the name is known in a call of this helper, or of a helper around it. */
-function isReached(start: Wrapper): boolean {
+function isReached(start: Wrapper, inTests: boolean): boolean {
   const seen = new Set([start]);
   for (const wrapper of seen) {
-    if (wrapper.reached) return true;
+    if (wrapper.reached || (inTests && wrapper.reachedInTests)) return true;
     for (const outer of wrapper.outer ?? []) seen.add(outer);
   }
   return false;
