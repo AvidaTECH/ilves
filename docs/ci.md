@@ -29,7 +29,7 @@ To show results under Security, upload the SARIF file with `github/codeql-action
 GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
-npm install --global ilves@0.2.0
+npm install --global ilves@0.3.0
 ilves scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
 ```
 
@@ -80,6 +80,6 @@ Run both from the same folder, so that the file paths match. The findings appear
 
 Tested on 26 December 2026 with SonarQube Community Build 26.12 and its command line scanner. All 31 findings of a small Java, Kotlin and C# project arrived with the right file, line and text.
 
-- This needs an Ilves version after 0.2.0 for the right security severity. With 0.2.0, SonarQube shows every finding as medium.
+- Use Ilves 0.3.0 or newer. With older versions, SonarQube shows every finding as medium.
 - SonarQube takes the security severity from the rule. A possible hybrid, which Ilves reports as low, is shown as high.
 - We have not tested the SonarQube scanners for Maven, Gradle and .NET.
