@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type SourceFile } from '../model.ts';
+import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_NAME, withoutQuotes, type Expr, type Method, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -48,7 +48,7 @@ const argumentValue = (node: Node): Node | null => named(node).at(-1) ?? null;
 function toExpr(node: Node | null): Expr {
   if (!node) return { k: 'unknown' };
   if (STRING_LITERALS.has(node.type)) {
-    return { k: 'str', v: node.text.replace(/^@?"+|"+(u8)?$/g, ''), line: lineOf(node) };
+    return { k: 'str', v: withoutQuotes(node.text.replace(/^@|u8$/g, '')), line: lineOf(node) };
   }
   switch (node.type) {
     case 'identifier':
@@ -61,7 +61,7 @@ function toExpr(node: Node | null): Expr {
     case 'binary_expression':
       if (node.childForFieldName('operator')?.text === '??') return { k: 'alt', options: [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))] };
       if (node.childForFieldName('operator')?.text !== '+') return { k: 'unknown' };
-      return { k: 'concat', parts: [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))] };
+      return concatExpr(toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right')));
     case 'conditional_expression':
       return { k: 'alt', options: [toExpr(node.childForFieldName('consequence')), toExpr(node.childForFieldName('alternative'))] };
     case 'invocation_expression':
@@ -240,9 +240,12 @@ export function splitBranches(text: string): string[] {
   const sizes: number[] = [];
   const open: { group: number; branch: number }[] = [];
   const isDirective: boolean[] = [];
+  // Real code does not nest this deep, and the work below grows with the depth.
+  const MAX_NESTING = 100;
   for (const line of lines) {
     const directive = /^\s*#\s*(if|elif|else|endif)\b/.exec(line)?.[1];
     isDirective.push(directive !== undefined);
+    if (open.length > MAX_NESTING) return [text];
     const top = open.at(-1);
     if (directive === 'if') open.push({ group: sizes.push(1) - 1, branch: 0 });
     else if (directive === 'endif') open.pop();

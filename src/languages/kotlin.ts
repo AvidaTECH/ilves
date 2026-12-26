@@ -1,5 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import { addValue, callExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
+import { addValue, callExpr, concatExpr, emptyFile, POST_QUANTUM_NAME, type Expr, type Method, type Param, type SourceFile } from '../model.ts';
 
 interface Scope {
   cls: string;
@@ -102,9 +102,10 @@ export function readKotlin(root: Node, path: string): SourceFile {
       case 'unary_expression':
         return node.text.endsWith('!!') ? toExpr(node.namedChild(0)) : { k: 'unknown' };
       case 'binary_expression': {
-        const sides = [toExpr(node.childForFieldName('left')), toExpr(node.childForFieldName('right'))];
+        const left = toExpr(node.childForFieldName('left'));
+        const right = toExpr(node.childForFieldName('right'));
         const operator = operatorOf(node);
-        return operator === '+' ? { k: 'concat', parts: sides } : operator === '?:' ? { k: 'alt', options: sides } : { k: 'unknown' };
+        return operator === '+' ? concatExpr(left, right) : operator === '?:' ? { k: 'alt', options: [left, right] } : { k: 'unknown' };
       }
       case 'if_expression': {
         const condition = node.childForFieldName('condition');

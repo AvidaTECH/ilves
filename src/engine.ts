@@ -42,6 +42,8 @@ export interface Detected {
   unresolved: Unresolved[];
   /** Null unless all crypto was asked for. */
   other: { uses: OtherUse[]; unresolved: Unresolved[] } | null;
+  /** Files that could not be analysed completely. */
+  failed: string[];
 }
 
 interface Resolved {
@@ -71,6 +73,12 @@ interface Context {
 
 const MAX_DEPTH = 8;
 const MAX_COMBINATIONS = 32;
+/** Limits for one lookup. Code that needs more was made to be slow. */
+const MAX_VALUES = 64;
+const MAX_STEPS = 5000;
+
+/** Names in the scanned code can be 'constructor' or 'toString', which every plain object has. */
+const own = <T>(record: Record<string, T>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
 
 /** Names Kotlin gives to the single instance behind 'object' and 'companion object'. */
 const SINGLETON = new Set(['INSTANCE', 'Companion']);
@@ -91,6 +99,8 @@ class Project {
   private readonly detections = new Map<string, Detection>();
   private readonly unresolved = new Map<string, Unresolved>();
   private readonly allCrypto: boolean;
+  private readonly failed = new Set<string>();
+  private steps = 0;
   private readonly otherUses = new Map<string, OtherUse>();
   private readonly otherUnresolved = new Map<string, Unresolved>();
   private readonly wrappers = new Map<string, Wrapper>();
@@ -115,9 +125,9 @@ class Project {
 
   run(): Detected {
     for (const file of this.files) {
-      for (const method of file.methods) this.addFactoryMethod(file, method);
-      for (const call of file.calls) this.checkCall(file, call);
-      this.checkConstants(file);
+      for (const method of file.methods) this.guard(file, () => this.addFactoryMethod(file, method));
+      for (const call of file.calls) this.guard(file, () => this.checkCall(file, call));
+      this.guard(file, () => this.checkConstants(file));
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
@@ -125,12 +135,22 @@ class Project {
       detections: [...this.detections.values()].sort(byPlace),
       unresolved: [...this.unresolved.values()].sort(byPlace),
       other: this.allCrypto ? { uses: [...this.otherUses.values()].sort(byPlace), unresolved: [...this.otherUnresolved.values()].sort(byPlace) } : null,
+      failed: [...this.failed].sort(),
     };
+  }
+
+  /** One strange piece of code must not stop the whole scan. */
+  private guard(file: SourceFile, check: () => void): void {
+    try {
+      check();
+    } catch {
+      this.failed.add(file.path);
+    }
   }
 
   /** Helpers such as 'KeyFactory getKeyFactory(String algorithm)' hide the real call behind an interface. */
   private addFactoryMethod(file: SourceFile, method: Method): void {
-    const kind = RETURNED_KIND[file.platform][method.returns] ?? (this.allCrypto && this.isFrom(file, [], OTHER_PACKAGES[file.platform]) ? OTHER_RETURNED_KIND[file.platform][method.returns] : undefined);
+    const kind = own(RETURNED_KIND[file.platform], method.returns) ?? (this.allCrypto && this.isFrom(file, [], OTHER_PACKAGES[file.platform]) ? own(OTHER_RETURNED_KIND[file.platform], method.returns) : undefined);
     const param = method.params.findIndex((p) => /^string$/i.test(p.type));
     if (!kind || param < 0) return;
     this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, kind, api: method.cls + '.' + method.name, extension: method.extension, guessed: true });
@@ -181,7 +201,7 @@ class Project {
     const certificateKey = call.kind === 'call' ? CERTIFICATE_KEYS.get(member) : undefined;
     if (certificateKey && this.isFrom(file, [], certificateKey.packages)) this.report(file, call.line, certificateKey, certificateKey.family, member, 'high', null);
     for (const arg of call.args) {
-      const padding = arg.k === 'ref' ? PADDING_ARGUMENTS[arg.path.at(-2) ?? ''] : undefined;
+      const padding = arg.k === 'ref' ? own(PADDING_ARGUMENTS, arg.path.at(-2) ?? '') : undefined;
       if (padding && this.isFrom(file, [], padding.packages)) this.report(file, call.line, padding, 'RSA', member, 'high', null);
     }
   }
@@ -239,7 +259,7 @@ class Project {
       if (!accepts(wrapper.params, call) || !this.targets(file, call, wrapper)) continue;
       const named = call.argNames?.indexOf(wrapper.params[wrapper.param]?.name) ?? -1;
       const arg = named >= 0 ? call.args[named] : call.argNames?.[wrapper.param] ? undefined : call.args[wrapper.param];
-      if (arg) this.checkName(file, call, arg, wrapper.kind, wrapper.api, 'medium', wrapper.guessed);
+      if (arg) this.guard(file, () => this.checkName(file, call, arg, wrapper.kind, wrapper.api, 'medium', wrapper.guessed));
     }
   }
 
@@ -256,6 +276,7 @@ class Project {
   }
 
   private checkName(file: SourceFile, call: Call, arg: Expr, kind: NameKind, api: string, confidence: Confidence, guessed = false): void {
+    this.steps = 0;
     const resolved = this.resolve(arg, { file, cls: call.cls, method: call.method }, 0);
     const fallbacks: Resolved[] = [];
     for (const { method, index } of resolved.params) {
@@ -329,7 +350,7 @@ class Project {
 
   private resolve(expr: Expr, context: Context, depth: number): Resolved {
     const none: Resolved = { values: [], params: [] };
-    if (depth > MAX_DEPTH) return none;
+    if (depth > MAX_DEPTH || ++this.steps > MAX_STEPS) return none;
     switch (expr.k) {
       case 'str':
         return { values: [{ text: expr.v, at: { file: context.file.path, line: expr.line } }], params: [] };
@@ -429,5 +450,10 @@ function push<T>(map: Map<string, T[]>, key: string, value: T): void {
 }
 
 function merge(results: Resolved[]): Resolved {
-  return { values: results.flatMap((r) => r.values), params: results.flatMap((r) => r.params), open: results.some((r) => r.open) };
+  const values = new Map(results.flatMap((r) => r.values).map((value) => [value.text + '|' + value.at.file + ':' + value.at.line, value]));
+  const params: Resolved['params'] = [];
+  for (const param of results.flatMap((r) => r.params)) {
+    if (params.length < MAX_VALUES && !params.some(({ method, index }) => method === param.method && index === param.index)) params.push(param);
+  }
+  return { values: [...values.values()].slice(0, MAX_VALUES), params, open: results.some((r) => r.open) };
 }

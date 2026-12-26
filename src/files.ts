@@ -1,4 +1,4 @@
-import type { Dirent } from 'node:fs';
+import { constants, type Dirent } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LanguageId } from './model.ts';
@@ -25,7 +25,7 @@ export interface FoundFile {
 
 export interface SkippedFile {
   path: string;
-  reason: 'too large' | 'unreadable';
+  reason: 'too large' | 'unreadable' | 'too complex';
 }
 
 /** Lists source files under root. Symbolic links are never followed, so a scan cannot leave the folder. */
@@ -59,11 +59,15 @@ export async function findFiles(root: string): Promise<{ files: FoundFile[]; ski
   return { files: files.sort(byPath), skipped: skipped.sort(byPath) };
 }
 
+/** Between listing and reading, a file can be replaced by a link or a pipe. These flags do not follow the one or wait for the other. Windows does not have them. */
+const SAFE_READ = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
 /** Reads at most MAX_FILE_BYTES, even if the file grew after it was listed. The buffer is reused by the caller, so files must be read one at a time. */
 export async function readSource(root: string, path: string, buffer: Buffer): Promise<string | null> {
   try {
-    const handle = await open(join(root, path), 'r');
+    const handle = await open(join(root, path), SAFE_READ);
     try {
+      if (!(await handle.stat()).isFile()) return null;
       // One read can return less than the whole file.
       let length = 0;
       for (let count = -1; count !== 0 && length < buffer.length; length += count) {

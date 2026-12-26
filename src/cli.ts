@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
 import { gradeOf } from './grade.ts';
+import { writeReport } from './output.ts';
 import { projectName, toMetrics } from './metrics.ts';
 import { readRecipe, recipeNames } from './recipes.ts';
-import { toJson, toSarif, toText, type Report } from './report.ts';
+import { clean, toJson, toSarif, toText, type Report } from './report.ts';
 import { scan } from './scan.ts';
 
 const HELP = `Usage: ilves scan <folder or https URL> [options]
@@ -68,10 +69,10 @@ async function main(): Promise<number> {
   if (failOn !== undefined && !SEVERITIES.includes(failOn as Severity)) throw new Error('--fail-on must be high, medium or low.');
 
   const report = await scanTarget(target, values['all-crypto']);
-  if (values.json) await writeFile(values.json, toJson(report));
-  if (values.sarif) await writeFile(values.sarif, toSarif(report));
-  if (values.cbom) await writeFile(values.cbom, toCbom(report));
-  if (values.metrics) await writeFile(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
+  if (values.json) await writeReport(values.json, toJson(report));
+  if (values.sarif) await writeReport(values.sarif, toSarif(report));
+  if (values.cbom) await writeReport(values.cbom, toCbom(report));
+  if (values.metrics) await writeReport(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
   process.stdout.write(toText(report, values.all));
 
   if (failOn === undefined) return 0;
@@ -101,6 +102,8 @@ async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
 try {
   process.exitCode = await main();
 } catch (error) {
-  process.stderr.write('ilves: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+  const message = error instanceof Error ? error.message : String(error);
+  // A URL can contain a password or token.
+  process.stderr.write('ilves: ' + clean(message.replace(/\/\/[^\s'"]*@/g, '//***@')) + '\n');
   process.exitCode = 2;
 }

@@ -23,4 +23,11 @@ Only the newest release gets security fixes.
 - Source files over 2 MB are not read. They are listed as skipped.
 - The scan uses the network only to clone an `https` URL that you pass in. The clone runs `git` with hooks, submodules and symbolic links turned off, and the copy is deleted after the scan.
 
+- One bad file does not stop the scan. Files that take too long or need too much memory are listed as skipped.
+
+Known limits:
+
+- `npx ilves` runs a copy of `ilves` from the current project if there is one. For code you do not trust, use `npm install --global ilves`.
+- A project made only to be slow, with thousands of classes that share a helper name, can still take a long time. Set a time limit for the job in CI.
+
 If one of these is not true, please report it as a security problem.

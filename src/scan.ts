@@ -18,10 +18,11 @@ export async function scan(root: string, allCrypto = false): Promise<ScanResult>
   const sources: SourceFile[] = [];
   for (const [index, parsed] of (await readFiles(root, files)).entries()) {
     const file = files[index];
-    if (parsed) sources.push(...parsed);
-    else if (file) skipped.push({ path: file.path, reason: 'unreadable' });
+    if (typeof parsed !== 'string') sources.push(...parsed);
+    else if (file) skipped.push({ path: file.path, reason: parsed });
   }
-  const { detections, unresolved, other } = detect(sources, allCrypto);
+  const { detections, unresolved, other, failed } = detect(sources, allCrypto);
+  for (const path of failed) skipped.push({ path, reason: 'too complex' });
   const outsideTests = (items: Unresolved[]): Unresolved[] => items.filter((item) => !isTestPath(item.file));
   return {
     filesScanned: new Set(sources.map((source) => source.path)).size,

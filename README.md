@@ -33,6 +33,8 @@ You need [Node.js](https://nodejs.org) 22.18 or newer.
 npx ilves scan .
 ```
 
+`npx` runs a copy of `ilves` from the project itself if there is one. To scan code you do not trust, install Ilves first with `npm install --global ilves` and run `ilves scan .`
+
 Result for the small project in [`examples/shop`](examples/shop), with the long fix texts shortened:
 
 ```text
