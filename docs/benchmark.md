@@ -32,7 +32,9 @@ The benchmark counts all crypto. Ilves reports only what a quantum computer can 
 - **The first view is our own cut.** We kept the RSA, EC, DH, DSA, EdDSA and X25519 entries and used the benchmark's scoring code unchanged for every tool. It is not a ranking published by its author.
 - **It is small.** 20 entries in short Java programs, not real projects. C# and Kotlin are not covered.
 
-Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
+**After adding `--all-crypto`:** 62 of 79 for all crypto, with no false alarms, F1 88%. The quantum-vulnerable result is the same, 17 of 20. We had seen the test and its answers when we wrote these rules, so this shows coverage, not a result on unseen code. The other tools were not rerun. Still missed: Google Tink, names chosen through reflection, enums and builders, and settings files.
+
+In the first run Ilves missed an algorithm name kept in a Java record, a default used when an environment variable is not set, and a JWT algorithm set in a `.properties` file.
 
 ## Java and C#
 

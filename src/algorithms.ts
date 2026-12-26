@@ -11,7 +11,7 @@ export interface Algorithm {
 }
 
 /** What a string-based API does with the algorithm name it receives. */
-export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement';
+export type NameKind = 'key' | 'cipher' | 'signature' | 'agreement' | 'hash' | 'mac' | 'secret' | 'kem';
 
 const KEY_NAMES: [RegExp, Family, Purpose][] = [
   [/^(RSA|1\.2\.840\.113549\.1\.1\.1)$/i, 'RSA', 'unknown'],
@@ -55,5 +55,7 @@ export function classifyName(name: string, kind: NameKind): Algorithm | null {
       const match = KEY_NAMES.find(([pattern]) => pattern.test(name));
       return match ? found(match[1], match[2]) : null;
     }
+    default:
+      return null;
   }
 }

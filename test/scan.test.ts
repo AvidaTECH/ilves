@@ -42,6 +42,22 @@ for (const language of ['java', 'kotlin', 'csharp']) {
   }
 }
 
+// With --all-crypto, 'lists' comments mark the other algorithms.
+for (const name of readdirSync(join(fixtures, 'all-crypto'))) {
+  test('all crypto: ' + name, async () => {
+    const text = readFileSync(join(fixtures, 'all-crypto', name), 'utf8');
+    const expected = text.split('\n').flatMap((line, i) => [...line.matchAll(/\/\/ lists: (\S+)/g)].map((m) => i + 1 + ' ' + m[1]));
+    const { otherCrypto } = await scan(project({ [name]: text }), true);
+    assert.deepEqual(otherCrypto?.uses.map((use) => use.line + ' ' + use.family).sort(), expected.sort());
+  });
+}
+
+test('listing all crypto does not change the normal result', async () => {
+  const { otherCrypto, ...rest } = await scan(fixtures, true);
+  assert.ok(otherCrypto && otherCrypto.uses.length > 0);
+  assert.deepEqual(rest, await scan(fixtures));
+});
+
 test('follows a constant and a helper method into other files', async () => {
   const result = await scan(
     project({
@@ -130,6 +146,10 @@ test('command line: exit codes and reports', () => {
   const component = JSON.parse(readFileSync(cbom, 'utf8')).components[0];
   assert.equal(component.cryptoProperties.algorithmProperties.primitive, 'signature');
   assert.equal(component.evidence.occurrences[0].line, 1);
+  run('scan', root, '--cbom', cbom, '--all-crypto');
+  assert.deepEqual(JSON.parse(readFileSync(cbom, 'utf8')).components.map((c: { name: string }) => c.name), ['RSA', 'SHA-2']);
+  assert.equal(run('scan', root, '--all-crypto', '--fail-on', 'high').status, 0);
+  assert.match(run('scan', root, '--all-crypto').stdout, /SHA-2 +1 place\n/);
 });
 
 test('every recipe can be shown, and every finding has one', async () => {
