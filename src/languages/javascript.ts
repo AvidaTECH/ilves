@@ -174,8 +174,16 @@ export function readScript(root: Node, path: string, language: LanguageId): Sour
     }
   };
 
+  /** The package in 'load("jose") as typeof import("jose")', whatever loads it. */
+  const typedImport = (value: Node | null): string | null => {
+    const source = value?.type === 'as_expression' ? /^typeof import\(\s*['"]([^'"]+)['"]\s*\)$/.exec(named(value)[1]?.text ?? '')?.[1] : undefined;
+    return source ? importedModule(path, source) : null;
+  };
+
   /** The path of an imported name, as in 'const sign = crypto.sign' or 'promisify(crypto.generateKeyPair)'. */
   const aliasTarget = (value: Node | null): string[] | null => {
+    const typed = typedImport(value);
+    if (typed) return [typed];
     let node = unwrap(value);
     // 'window.crypto && window.crypto.subtle' and 'window.nacl || require("tweetnacl")'.
     while (node?.type === 'binary_expression') {
@@ -246,6 +254,8 @@ export function readScript(root: Node, path: string, language: LanguageId): Sour
         if (callee.at(-1) === 'get' && list.length === 2) return { k: 'alt', options: [{ k: 'call', path: callee }, toExpr(list[1])] };
         return callExpr(asCallee(callee), () => list.map(toExpr));
       }
+      case 'new_expression':
+        return { k: 'call', path: pathOf(field(node, 'constructor')), created: true };
       default:
         return { k: 'unknown' };
     }
@@ -405,6 +415,11 @@ export function readScript(root: Node, path: string, language: LanguageId): Sour
     const name = target.at(-1) ?? '';
     const owner = target.slice(0, -1).join('.');
     addSetting(name, right, node, scope);
+    const kept = target.length > 1 ? unwrap(right) : null;
+    if (kept?.type === 'member_expression' || (kept?.type === 'call_expression' && requiredModule(kept)) || (kept?.type === 'identifier' && shortNames.has(kept.text))) {
+      const path = pathOf(kept);
+      if (!path.includes('?') && path.length <= 4) file.kept = [...(file.kept ?? []), [name, path]];
+    }
     if (target.join('.') === 'module.exports') {
       exportDefault(right, scope);
       return;

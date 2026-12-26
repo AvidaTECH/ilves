@@ -2,7 +2,7 @@ import { classifyName, type Family, type NameKind, type Purpose, type Service } 
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, EnumConstant, Expr, Method, Param, SourceFile, Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
-import { AZURE_CREATE, AZURE_PACKAGES, NODE_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_NAMED, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
+import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -68,6 +68,15 @@ interface Wrapper {
   extension: boolean | undefined;
   /** True when only the signature of the helper suggests that it opens an algorithm by name. */
   guessed: boolean;
+  /** A call of this helper had a name, or is listed as not checked. */
+  reached?: boolean;
+  /** Helpers around this one that pass the name on. */
+  outer?: Wrapper[];
+}
+
+/** One line of a setting. 'seen' has what the lines before it already reported, so RS256 and RS384 are one finding. */
+interface ListItem extends Call {
+  seen?: Set<string>;
 }
 
 interface Context {
@@ -84,7 +93,10 @@ interface Expanded {
 }
 
 /** Import names that can stand for a folder of the same project. The listed companies publish crypto and cloud libraries. */
-const PROJECT_PACKAGE = /^(?!@(noble|aws-sdk|azure|google-cloud|nestjs|simplewebauthn|auth|fastify|node-saml|types)\/)([@~#][^/]*\/|src\/)/;
+const PROJECT_PACKAGE = /^(?!@(noble|stablelib|hpke|peculiar|aws-sdk|azure|google-cloud|nestjs|simplewebauthn|passwordless-id|auth|octokit|fastify|node-saml|types)\/)([@~#][^/]*\/|src\/)/;
+
+/** Methods with such a name do crypto, also when the object that has them is not known. */
+const CRYPTO_METHOD = /sign|verif|crypt|key|jwt|token|deriv|wrap/i;
 
 const MAX_DEPTH = 8;
 const MAX_COMBINATIONS = 32;
@@ -121,10 +133,14 @@ class Project {
   private readonly otherUnresolved = new Map<string, Unresolved>();
   private readonly wrappers = new Map<string, Wrapper>();
   private readonly queue: Wrapper[] = [];
+  /** JavaScript calls whose algorithm comes from a parameter. */
+  private readonly passedIn: { place: Unresolved; wrapper: Wrapper }[] = [];
   /** Lines whose algorithm is already reported where it is used. */
   private readonly sources = new Set<string>();
   /** JavaScript names outside any class, and the files that have them. */
   private readonly projectNames = new Map<string, Set<string>>();
+  /** Properties that hold a package, such as 'crypto' in 'obj.crypto'. Null when the project uses the name for two packages. */
+  private readonly keptPackages = new Map<string, string[] | null>();
 
   constructor(files: SourceFile[], allCrypto: boolean) {
     this.files = files;
@@ -146,10 +162,40 @@ class Project {
       const names = [...(file.fields.get(file.topLevel)?.keys() ?? []), ...file.methods.filter((method) => method.cls === file.topLevel).map((method) => method.name)];
       for (const name of names) this.projectNames.set(name, (this.projectNames.get(name) ?? new Set()).add(file.topLevel));
     }
+    this.findKeptPackages();
     for (const file of files) {
+      if (this.keptPackages.size > 0 && file.platform === 'node') for (const call of file.calls) call.path = this.withPackage(file, call.path);
       for (const call of file.calls) call.path = this.withDefaultName(call.path);
       for (const call of file.calls) push(this.callsByName, call.kind === 'new' ? '<init>' : (call.path.at(-1) ?? ''), { file, call });
     }
+  }
+
+  private findKeptPackages(): void {
+    const all = this.files.flatMap((file) => (file.kept ?? []).map(([name, path]) => ({ file, name, path })));
+    // The second round reads 'obj.pki = obj.forge.pki', which needs the first.
+    for (const round of [1, 2]) {
+      const found = all.flatMap(({ file, name, path }) => {
+        const target = isImported(file, path[0] ?? '') ? path : round === 2 ? this.withPackage(file, path) : path;
+        const known = target !== path || isImported(file, path[0] ?? '');
+        return known && !target[0]?.startsWith('./') ? [{ name, target }] : [];
+      });
+      for (const { name, target } of found) {
+        const before = this.keptPackages.get(name);
+        this.keptPackages.set(name, before === undefined || before?.join('.') === target.join('.') ? target : null);
+      }
+    }
+  }
+
+  /** Turns 'parent.crypto.createSign' into 'crypto.createSign', when the project keeps the package in a property with this name. */
+  private withPackage(file: SourceFile, path: string[]): string[] {
+    if (path.length < 2 || path[0] === '{}' || isImported(file, path[0] ?? '')) return path;
+    for (let index = path.length - 1; index > 0; index--) {
+      const target = this.keptPackages.get(path[index] ?? '');
+      if (!target) continue;
+      if (target[0] && !file.imports.includes(target[0])) file.imports.push(target[0]);
+      return [...target, ...path.slice(index + 1)];
+    }
+    return path;
   }
 
   run(): Detected {
@@ -159,9 +205,10 @@ class Project {
       this.guard(file, () => this.checkConstants(file));
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
+    for (const { place, wrapper } of this.passedIn) if (!isReached(wrapper)) this.unresolved.set(place.file + ':' + place.line, place);
     // Settings come last, because a call that receives them may already be reported.
-    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') this.guard(file, () => this.checkProperty(file, call));
-    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') this.guard(file, () => this.checkSetting(file, call));
+    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkProperty(file, item));
+    for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
     return {
       detections: [...this.detections.values()].sort(byPlace),
@@ -188,16 +235,18 @@ class Project {
     this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param, prop: undefined, kind, api: method.cls + '.' + method.name, extension: method.extension, guessed: true });
   }
 
-  private addWrapper(wrapper: Wrapper): void {
+  private addWrapper(wrapper: Wrapper): Wrapper {
     const key = [wrapper.cls, wrapper.name, wrapper.params.length, wrapper.param, wrapper.prop, wrapper.kind].join('|');
-    if (this.wrappers.has(key)) return;
+    const same = this.wrappers.get(key);
+    if (same) return same;
     this.wrappers.set(key, wrapper);
     this.queue.push(wrapper);
     // A call through an interface or base class reaches this method too.
     for (const cls of this.lineage(wrapper.cls)) {
       const declared = this.methods.get(cls + '.' + wrapper.name)?.some(({ method }) => method.params.length === wrapper.params.length);
-      if (cls !== wrapper.cls && wrapper.name !== '<init>' && declared) this.addWrapper({ ...wrapper, cls });
+      if (cls !== wrapper.cls && wrapper.name !== '<init>' && declared) wrapper.outer = [...(wrapper.outer ?? []), this.addWrapper({ ...wrapper, outer: [], cls })];
     }
+    return wrapper;
   }
 
   private checkCall(file: SourceFile, call: Call): void {
@@ -255,7 +304,7 @@ class Project {
     const path = [NODE_CRYPTO.test(head) ? 'crypto' : head, ...(rest[0] === 'default' ? rest.slice(1) : rest)];
     const api = path.join('.');
     const member = path.at(-1) ?? '';
-    const imported = nacl >= 0 || file.imports.includes(head) || file.imports.some((name) => name.startsWith(head + '.'));
+    const imported = nacl >= 0 || isImported(file, head);
 
     const positions = path.at(-2) === 'subtle' ? own(WEB_CRYPTO, member) : undefined;
     if (positions) {
@@ -271,7 +320,10 @@ class Project {
         this.checkSigner(file, call, api);
         return;
       }
-      const fixed = SCRIPT_FIXED.find(([pattern]) => pattern.test(api));
+      const fixed = SCRIPT_FIXED.find(([pattern, , , unless]) => pattern.test(api) && !(unless && call.args[0]?.k === 'object' && call.args[0].props.some((prop) => prop.name === unless)));
+      // SAML requests are not signed when the key is empty.
+      const unsigned = call.args[0]?.k === 'object' && call.args[0].props.some((prop) => prop.name === 'signingKey' && prop.value.k === 'str' && prop.value.v === '');
+      if (fixed && unsigned) return;
       if (fixed) {
         this.report(file, call.line, { family: fixed[1], purpose: fixed[2] }, fixed[1] === 'Classical' ? member : fixed[1], api, 'high', null);
         return;
@@ -286,16 +338,35 @@ class Project {
         return;
       }
     }
+    const method = imported ? undefined : SCRIPT_METHODS.find((known) => known.member.test(member) && (!known.on || known.on.test(path.at(-2) ?? '')) && this.isFrom(file, [], known.packages));
+    if (method && path.length > 1) {
+      this.report(file, call.line, method, method.family === 'Classical' ? member : method.family, member, 'high', null);
+      return;
+    }
     const uses = SCRIPT_MEMBERS.find((known) => known.member.test(member) && this.isFrom(file, [], known.packages ?? []));
     const arg = call.args[0];
     if (uses && arg) {
       const name: Expr = { k: 'alt', options: [arg, { k: 'prop', of: arg, name: 'alg' }, { k: 'prop', of: arg, name: 'algorithm' }] };
       this.checkName(file, call, name, uses.kind, uses.api + ' ' + member, 'high', uses.kind !== 'jwt');
     }
+    if (!imported && !uses && OWN_CRYPTO.test(member)) this.checkOwnCrypto(file, call, member);
     if (!this.isFrom(file, [], AZURE_PACKAGES)) return;
     const created = own(AZURE_CREATE, member);
     if (created) this.report(file, call.line, { family: created[0], purpose: created[1], service: 'Azure Key Vault' }, created[0], 'Azure Key Vault ' + member, 'high', null);
     if (member === 'createKey' && call.args[1]) this.checkName(file, call, call.args[1], 'azure', 'Azure Key Vault createKey', 'high', true);
+  }
+
+  /** A crypto service of the project that receives its settings, as in 'provider.sign(key, data, { algorithm: "RSA-PSS" })'. */
+  private checkOwnCrypto(file: SourceFile, call: Call, member: string): void {
+    for (const arg of call.args) {
+      if (arg.k !== 'object' && arg.k !== 'ref' && arg.k !== 'call') continue;
+      this.steps = 0;
+      const context = { file, cls: call.cls, method: call.method };
+      for (const { text, at } of ['algorithm', 'alg'].flatMap((name) => this.resolve({ k: 'prop', of: arg, name }, context, 0).values)) {
+        const found = CLEAR_NAME.test(text) ? (classifyName(text, 'webcrypto') ?? classifyName(text, 'key')) : null;
+        if (found) this.report(file, call.line, found, text, member, 'medium', at.file !== file.path || at.line !== call.line ? at : null);
+      }
+    }
   }
 
   /** crypto.createSign('sha256') names a hash. The key can be RSA, DSA or elliptic-curve, and all of them are quantum-vulnerable. */
@@ -324,23 +395,26 @@ class Project {
   }
 
   /** A name such as 'jwsAlg' with a value such as 'RS256' is clear without a crypto library, for example in a settings file. */
-  private checkSetting(file: SourceFile, call: Call): void {
+  private checkSetting(file: SourceFile, call: ListItem): void {
     const arg = call.args[0];
     if (!arg || !/alg/i.test(call.path[1] ?? '')) return;
     this.steps = 0;
+    const isAlgorithm = /^alg(orithm)?$/i.test(call.path[1] ?? '');
     for (const { text, at } of this.resolve(arg, { file, cls: call.cls, method: call.method }, 0).values) {
-      const found = SIGNING_NAME.test(text) ? classifyJwtConstant(text) ?? { family: XML_SIGNATURE.exec(text)?.[1] === 'ecdsa' ? 'ECDSA' as const : 'RSA' as const, purpose: 'signature' as const } : null;
-      if (!found || this.sources.has(file.path + ':' + call.line)) continue;
+      const found = isAlgorithm && COSE_NUMBER.test(text) ? classifyName(text, 'cose') : SIGNING_NAME.test(text) ? classifyJwtConstant(text) ?? { family: XML_SIGNATURE.exec(text)?.[1] === 'ecdsa' ? 'ECDSA' as const : 'RSA' as const, purpose: 'signature' as const } : null;
+      if (!found || this.sources.has(file.path + ':' + call.line) || isSeen(call, found)) continue;
       if (call.within !== undefined && this.detections.has([file.path, call.within, found.family, found.purpose].join('|'))) continue;
       this.report(file, call.line, found, text, 'setting ' + call.path[1], 'medium', at.file !== file.path || at.line !== call.line ? at : null);
     }
   }
 
   /** A setting such as { algorithm: 'RS256' } in a file that uses a JWT library or a cloud service. */
-  private checkProperty(file: SourceFile, call: Call): void {
+  private checkProperty(file: SourceFile, call: ListItem): void {
     const name = call.path[1] ?? '';
     const arg = call.args[0];
     if (!arg) return;
+    const present = SCRIPT_PRESENT.find((rule) => rule.name === name && this.isFrom(file, [], rule.packages));
+    if (present) this.report(file, call.line, { family: present.family, purpose: 'signature' }, name, present.api, 'high', null);
     for (const rule of SCRIPT_PROPERTIES) if (rule.member.test(name) && (!rule.packages || this.isFrom(file, [], rule.packages))) this.checkName(file, call, arg, rule.kind, rule.api + ' ' + name, 'high', true);
   }
 
@@ -399,10 +473,12 @@ class Project {
 
   private checkWrapperCalls(wrapper: Wrapper): void {
     for (const { file, call } of this.callsByName.get(wrapper.name) ?? []) {
-      if (!accepts(wrapper.params, call) || !this.targets(file, call, wrapper)) continue;
+      if (!accepts(wrapper.params, call)) continue;
+      const certain = this.targets(file, call, wrapper);
+      if (!certain && !this.mayTarget(file, call, wrapper)) continue;
       const arg = argumentOf(call, wrapper.params, wrapper.param);
       const name = arg && propertyOf(arg, wrapper.prop);
-      if (name) this.guard(file, () => this.checkName(file, call, name, wrapper.kind, wrapper.api, 'medium', wrapper.guessed));
+      if (name) this.guard(file, () => this.checkName(file, call, name, wrapper.kind, wrapper.api, 'medium', wrapper.guessed || !certain, false, wrapper, certain));
     }
   }
 
@@ -415,31 +491,46 @@ class Project {
     const last = receiver.at(-1) ?? '';
     if (last === wrapper.cls || (last.startsWith('./') && this.lineage(last).includes(wrapper.cls))) return true;
     const type = this.findVariable({ file, cls: call.cls, method: call.method }, last)?.variable.type;
-    return type !== undefined && type !== '' && this.lineage(type).includes(wrapper.cls);
+    // In TypeScript the type is often an interface that the class of the helper implements.
+    return type !== undefined && type !== '' && (this.lineage(type).includes(wrapper.cls) || (file.platform === 'node' && this.lineage(wrapper.cls).includes(type)));
   }
 
-  private checkName(file: SourceFile, call: Call, arg: Expr, kind: NameKind | 'jwt', api: string, confidence: Confidence, guessed = false, optional = false): void {
+  /** True for 'getProvider().sign(...)', where the object is not known but the project has one crypto method with this name. */
+  private mayTarget(file: SourceFile, call: Call, wrapper: Wrapper): boolean {
+    if (file.platform !== 'node' || call.kind === 'new' || call.path.length < 2 || !CRYPTO_METHOD.test(wrapper.name) || wrapper.cls.startsWith('./')) return false;
+    const [head = ''] = call.path;
+    if (head.startsWith('./') || isImported(file, head)) return false;
+    const receiver = call.path.at(-2) ?? '';
+    return receiver === '?' || !this.findVariable({ file, cls: call.cls, method: call.method }, receiver)?.variable.type;
+  }
+
+  private checkName(file: SourceFile, call: ListItem, arg: Expr, kind: NameKind | 'jwt', api: string, confidence: Confidence, guessed = false, optional = false, through?: Wrapper, passOn = true): void {
     this.steps = 0;
     const resolved = this.resolve(arg, { file, cls: call.cls, method: call.method }, 0);
     const fallbacks: Resolved[] = [];
-    for (const { method, index, prop } of resolved.params) {
-      this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, prop, kind, api, extension: method.extension, guessed: guessed || optional });
+    for (const { method, index, prop } of passOn ? resolved.params : []) {
+      const wrapper = this.addWrapper({ cls: method.cls, name: method.name, params: method.params, param: index, prop, kind, api, extension: method.extension, guessed: guessed || optional });
+      if (through) through.outer = [...(through.outer ?? []), wrapper];
+      else if (file.platform === 'node' && !guessed && !optional && (kind === 'jwt' || !OTHER_KINDS.has(kind))) this.passedIn.push({ place: { file: file.path, line: call.line, api }, wrapper });
       const fallback = method.params[index]?.fallback;
       const owner = fallback && this.methods.get(method.cls + '.' + method.name)?.find((known) => known.method === method);
       if (owner && !prop) fallbacks.push(this.resolve(fallback, { file: owner.file, cls: method.cls, method: null }, 0));
     }
-    for (const { text, at } of [...resolved.values, ...merge(fallbacks).values]) {
+    const names = [...resolved.values, ...merge(fallbacks).values];
+    if (through && names.length > 0) through.reached = true;
+    for (const { text, at } of names) {
       const source = at.file !== file.path || at.line !== call.line ? at : null;
       if (this.allCrypto) this.listOther(file, call.line, classifyOther(text), text, api, source);
       const algorithm = kind === 'jwt' ? classifyJwtConstant(text.replaceAll('-', '_')) : classifyName(text, kind);
       // A setting inside a call that is already reported is not a second finding.
       if (algorithm && call.path[0] === '{}' && this.sources.has(file.path + ':' + call.line)) continue;
       if (algorithm && call.within !== undefined && this.detections.has([file.path, call.within, algorithm.family, algorithm.purpose].join('|'))) continue;
-      if (algorithm) this.report(file, call.line, algorithm, text, api, confidence, source);
+      if (algorithm && !isSeen(call, algorithm)) this.report(file, call.line, algorithm, text, api, confidence, source);
     }
     if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed && !(optional && resolved.absent)) {
       const list = kind !== 'jwt' && OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
       list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+      if (through) through.reached = true;
     }
   }
 
@@ -579,6 +670,7 @@ class Project {
       case 'prop':
         return this.resolveProperty(expr, context, depth);
       case 'call': {
+        if (expr.created) return none;
         const path = this.withDefaultName(expr.path.length > 1 && expr.path[0] === 'this' ? expr.path.slice(1) : expr.path);
         const constant = path.length > 1 ? this.resolveEnum(path, context, depth) : null;
         if (constant) return constant;
@@ -642,6 +734,11 @@ class Project {
       case 'prop': {
         const { items, params } = this.expand(expr.of, context, depth + 1);
         const parts = items.map(({ expr: item, context: at }): Expanded => {
+          if (item.k === 'call' && item.created) {
+            // A property of 'new KeyParams()' has the value that the class gives it.
+            const found = this.lineage(item.path.at(-1) ?? '').map((cls) => this.findField(cls, expr.name, at.file)).find((variable) => variable !== null);
+            return found ? ofVariable(found) : none;
+          }
           if (item.k !== 'object') return expr.name === '*' ? { items: [{ expr: item, context: at }], params: [] } : none;
           const given = item.props.filter((prop) => prop.name === expr.name || (expr.name === '*' && prop.name !== '...'));
           if (given.length > 0) return join(given.map((prop) => this.expand(prop.value, at, depth + 1)));
@@ -651,6 +748,7 @@ class Project {
         return join([...(params.length > 0 ? [{ items: [], params: params.map((param) => ({ ...param, prop: param.prop ? param.prop + '.' + expr.name : expr.name })) }] : []), ...parts]);
       }
       case 'call': {
+        if (expr.created) return { items: [{ expr, context }], params: [] };
         // A function of this file or class that returns the options.
         const path = this.withDefaultName(expr.path.filter((part) => part !== 'this'));
         const name = path.at(-1) ?? '';
@@ -705,8 +803,35 @@ class Project {
   }
 }
 
+const isImported = (file: SourceFile, head: string): boolean => file.imports.includes(head) || file.imports.some((name) => name.startsWith(head + '.'));
+
+/** True when the name is known in a call of this helper, or of a helper around it. */
+function isReached(start: Wrapper): boolean {
+  const seen = new Set([start]);
+  for (const wrapper of seen) {
+    if (wrapper.reached) return true;
+    for (const outer of wrapper.outer ?? []) seen.add(outer);
+  }
+  return false;
+}
+
 /** True for a call that a rule knows, whatever the project has under the same name. */
 const isLibraryName = (api: string): boolean => SCRIPT_UNKNOWN.test(api) || SCRIPT_FIXED.some(([pattern]) => pattern.test(api)) || SCRIPT_NAMED.some((rule) => rule.api.test(api));
+
+/** A setting such as 'algorithms: [' with one name on each line becomes one setting for each line. */
+function linesOf(call: Call): ListItem[] {
+  const [arg] = call.args;
+  if (arg?.k !== 'alt' || !arg.options.some((item) => 'line' in item && item.line !== call.line)) return [call];
+  const seen = new Set<string>();
+  return arg.options.map((item) => ({ ...call, seen, args: [item], line: 'line' in item ? item.line : call.line }));
+}
+
+function isSeen({ seen }: ListItem, { family, purpose }: Pick<FixedApi, 'family' | 'purpose'>): boolean {
+  if (!seen) return false;
+  const known = seen.has(family + '|' + purpose);
+  seen.add(family + '|' + purpose);
+  return known;
+}
 
 /** The value at 'header.alg' inside an object. */
 const propertyOf = (value: Expr, path = ''): Expr => path.split('.').filter(Boolean).reduce<Expr>((of, name) => ({ k: 'prop', of, name }), value);

@@ -406,6 +406,14 @@ test('JavaScript follows names through other files', async () => {
   assert.deepEqual((await scan(project(packages))).filesWithSyntaxErrors, []);
 });
 
+test('a JavaScript algorithm that no caller names is listed as not checked', async () => {
+  const helper = 'import { generateKeyPairSync } from "node:crypto";\nexport const make = (type) => generateKeyPairSync(type, {});\n';
+  const alone = await scan(project({ 'src/a.mjs': helper }));
+  assert.deepEqual([alone.detections.length, alone.unresolved.map((call) => call.line)], [0, [2]]);
+  const called = await scan(project({ 'src/a.mjs': helper, 'src/b.mjs': 'import { make } from "./a.mjs";\nmake("rsa");\n' }));
+  assert.deepEqual([called.detections.map((found) => found.file), called.unresolved.length], [['src/b.mjs'], 0]);
+});
+
 test('a project with JavaScript gets no A yet', () => {
   const run = (files: Record<string, string>): string => spawnSync(process.execPath, [cli, 'scan', project(files), '--strict'], { encoding: 'utf8' }).stdout;
   const java = { 'src/A.java': 'class A {}' };

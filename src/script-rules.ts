@@ -6,7 +6,8 @@ import type { Family, NameKind, Purpose, Service } from './algorithms.ts';
 export const NODE_CRYPTO = /^(crypto-browserify|react-native-quick-crypto|react-native-crypto)$/;
 
 /** Calls that always mean one algorithm. */
-export const SCRIPT_FIXED: [RegExp, Family, Purpose][] = [
+/** The last item is a setting that names the algorithm itself, so the rule does not apply when it is there. */
+export const SCRIPT_FIXED: [RegExp, Family, Purpose, string?][] = [
   [/^crypto\.(publicEncrypt|privateDecrypt)$/, 'RSA', 'encryption'],
   [/^crypto\.(privateEncrypt|publicDecrypt)$/, 'RSA', 'signature'],
   [/^crypto\.(createDiffieHellman(Group)?|getDiffieHellman|DiffieHellman(Group)?)$/, 'DH', 'key-exchange'],
@@ -37,7 +38,7 @@ export const SCRIPT_FIXED: [RegExp, Family, Purpose][] = [
   [/^web-push\.(generateVAPIDKeys|setVapidDetails|getVapidHeaders|sendNotification|generateRequestDetails)$/, 'ECDSA', 'signature'],
   // SAML logins are signed with the key in a certificate.
   [/^(@node-saml\/(node-saml|passport-saml)|passport-saml)\.(SAML|Strategy|MultiSamlStrategy)$/, 'Classical', 'signature'],
-  [/^@boxyhq\/saml20\.(sign|validate|validateSignature|createSAMLResponse)$/, 'Classical', 'signature'],
+  [/^@boxyhq\/saml20\.(sign|request|validate|validateSignature|createSAMLResponse)$/, 'Classical', 'signature'],
   [/^@aws-sdk\/cloudfront-signer\.getSigned(Url|Cookies)$/, 'Classical', 'signature'],
   [/^openpgp\.(reformatKey|revokeKey)$/, 'Classical', 'signature'],
   [/^(@[\w-]+\/)?http-signature\.verifySignature$/, 'Classical', 'signature'],
@@ -47,13 +48,76 @@ export const SCRIPT_FIXED: [RegExp, Family, Purpose][] = [
   [/^(libsodium[^.]*|sodium-native)\.crypto_sign_ed25519_(pk|sk)_to_curve25519$/, 'XDH', 'key-exchange'],
   [/^(libsodium[^.]*|sodium-native)\.crypto_sign(_(open|detached|verify_detached|keypair|seed_keypair|init|update|final_create|final_verify))?$/, 'EdDSA', 'signature'],
   [/^(libsodium[^.]*|sodium-native)\.crypto_(box_(easy|open_easy|detached|open_detached|seal|seal_open|keypair|seed_keypair|beforenm|easy_afternm|open_easy_afternm)|kx_\w+|scalarmult(_base)?)$/, 'XDH', 'key-exchange'],
+
+  [/^@stablelib\/ed25519\.(generateKeyPair(FromSeed)?|extractPublicKeyFromSecretKey|sign|verify)$/, 'EdDSA', 'signature'],
+  [/^(@stablelib\/x25519\.(generateKeyPair(FromSeed)?|scalarMult(Base)?|sharedKey)|@stablelib\/ed25519\.convert\w+|ed2curve\.convert\w+)$/, 'XDH', 'key-exchange'],
+  [/^(@hpke\/[\w-]+|hpke-js)\.Dhkem(P256|P384|P521|Secp256k1)\w*$/, 'ECDH', 'key-exchange'],
+  [/^(@hpke\/[\w-]+|hpke-js)\.Dhkem(X25519|X448)\w*$/, 'XDH', 'key-exchange'],
+  [/^jsencrypt(\.JSEncrypt)?$/, 'RSA', 'unknown'],
+  [/^node-forge\.pki\.verifyCertificateChain$/, 'RSA', 'signature'],
+  [/^node-forge\.kem\.rsa\.create$/, 'RSA', 'encryption'],
+  [/^node-forge\.pkcs12\.(pkcs12FromAsn1|toPkcs12Asn1)$/, 'RSA', 'unknown'],
+
+  // Keys and certificates.
+  [/^(rsa-pem-from-mod-exp|pem-jwk\.(pem2jwk|jwk2pem)|rasha\.(generate|import|export)|pem\.(createPrivateKey|createCSR|createCertificate))$/, 'RSA', 'unknown'],
+  [/^(eckles\.(generate|import|export)|pem\.createEcparam)$/, 'EC', 'unknown'],
+  [/^pem\.createDhparam$/, 'DH', 'key-exchange'],
+  [/^(jwk-to-pem|selfsigned\.generate|mkcert\.(createCA|createCert)|sshpk\.(parsePrivateKey|parseKey))$/, 'Classical', 'unknown'],
+  [/^sshpk\.create(SelfSigned)?Certificate$/, 'Classical', 'signature'],
+  [/^acme-client\.(crypto|forge)\.create(Private|PrivateRsa)Key$/, 'RSA', 'unknown'],
+  [/^acme-client\.crypto\.createPrivateEcdsaKey$/, 'EC', 'unknown'],
+  [/^acme-client\.(Client|(crypto|forge)\.createCsr)$/, 'Classical', 'signature'],
+
+  // Logins and tokens. Google and GitHub accept only RS256 for these.
+  [/^(google-auth-library|googleapis\.google\.auth)\.JWT$/, 'RSA', 'signature'],
+  [/^(@octokit\/auth-app\.createAppAuth|universal-github-app-jwt|(octokit|@octokit\/app)\.App)$/, 'RSA', 'signature'],
+  [/^@azure\/identity\.ClientCertificateCredential$/, 'RSA', 'signature'],
+  [/^apple-signin-auth\.getClientSecret$/, 'ECDSA', 'signature'],
+  [/^apple-signin-auth\.verifyIdToken$/, 'RSA', 'signature'],
+  [/^jwks-rsa(\.(JwksClient|expressJwtSecret|passportJwtSecret|koaJwtSecret|hapiJwt2Key(Async)?))?$/, 'Classical', 'signature'],
+  [/^did-jwt\.ES256K?Signer$/, 'ECDSA', 'signature'],
+  [/^did-jwt\.EdDSASigner$/, 'EdDSA', 'signature'],
+  [/^paseto\.V1\.(sign|verify)$/, 'RSA', 'signature'],
+  [/^paseto\.V[24]\.(sign|verify)$/, 'EdDSA', 'signature'],
+  [/^paseto\.V3\.(sign|verify)$/, 'ECDSA', 'signature'],
+  // Without a list of its own, this offers ES256, RS256 and others next to ML-DSA.
+  [/^@simplewebauthn\/server\.generateRegistrationOptions$/, 'Classical', 'signature', 'supportedAlgorithmIDs'],
+
+  // SAML and XML.
+  [/^(samlify|saml2-js)\.(ServiceProvider|IdentityProvider)$/, 'Classical', 'signature'],
+  [/^xml-encryption\.(encrypt|decrypt)$/, 'RSA', 'encryption'],
+
+  // Wallets sign with ECDSA on secp256k1.
+  [/^(ethers\.(ethers\.)?|@ethersproject\/(wallet|hdnode|signing-key)\.)(Wallet|HDNodeWallet|SigningKey|HDNode)(\.(createRandom|fromPhrase|fromMnemonic|fromSeed|fromEncryptedJson(Sync)?))?$/, 'EC', 'unknown'],
+  [/^(ethers\.(ethers\.)?(utils\.)?|@ethersproject\/wallet\.)(verifyMessage|verifyTypedData|recoverAddress|recoverPublicKey)$/, 'ECDSA', 'signature'],
+  [/^viem\/accounts\.(privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey)$/, 'EC', 'unknown'],
+  [/^viem(\/accounts)?\.(sign(Message|Transaction|TypedData|Authorization)?|verify(Message|TypedData|Hash)|recover(Message|TypedData)?(Address|PublicKey))$/, 'ECDSA', 'signature'],
+];
+
+/** Methods of objects that these packages make. The object itself is not known, so its name or the method must be clear. */
+export const SCRIPT_METHODS: { packages: string[]; member: RegExp; on?: RegExp; family: Family; purpose: Purpose }[] = [
+  { packages: ['node-forge'], member: /^(sign|verify)$/, on: /key|cert|csr|^ca$|p7|pkcs7|signed/i, family: 'RSA', purpose: 'signature' },
+  { packages: ['node-forge'], member: /^(encrypt|decrypt)$/, on: /key|rsa/i, family: 'RSA', purpose: 'encryption' },
+  { packages: ['node-forge'], member: /^addRecipient$/, family: 'RSA', purpose: 'encryption' },
+  { packages: ['pkijs'], member: /^(sign|verify)$/, on: /cert|crl|pkcs10|csr|sign|req|resp/i, family: 'Classical', purpose: 'signature' },
+  { packages: ['pkijs'], member: /^addRecipientByCertificate$/, family: 'Classical', purpose: 'encryption' },
+  { packages: ['jsencrypt'], member: /^(encrypt|decrypt)$/, on: /rsa|crypt|key/i, family: 'RSA', purpose: 'encryption' },
+  { packages: ['sshpk'], member: /^create(Sign|Verify)$/, family: 'Classical', purpose: 'signature' },
+  { packages: ['openpgp'], member: /^(verifyPrimaryKey|verifyAllUsers|signPrimaryUser|signAllUsers)$/, family: 'Classical', purpose: 'signature' },
+  { packages: ['google-auth-library', 'firebase-admin'], member: /^(verifyIdToken|verifySessionCookie|createCustomToken)$/, family: 'RSA', purpose: 'signature' },
+];
+
+/** Settings that turn on signing, whatever their value is. */
+export const SCRIPT_PRESENT: { packages: string[]; name: string; family: Family; api: string }[] = [
+  { packages: ['nodemailer'], name: 'dkim', family: 'Classical', api: 'nodemailer dkim' },
+  { packages: ['@azure/msal-node'], name: 'clientCertificate', family: 'RSA', api: '@azure/msal-node clientCertificate' },
 ];
 
 /** Signing with a key that was made elsewhere. These calls name a hash, and the key decides the algorithm. None of them can use ML-DSA with a hash name. */
 export const SCRIPT_SIGNERS = /^crypto\.(createSign|createVerify|Sign|Verify|sign|verify)$/;
 
 /** The key or the message decides whether these use public-key crypto. */
-export const SCRIPT_UNKNOWN = /^(openpgp\.(encrypt|decrypt)|xml-crypto\.SignedXml|crypto\.(createPrivateKey|createPublicKey)|@simplewebauthn\/server\.verify(Registration|Authentication)Response)$/;
+export const SCRIPT_UNKNOWN = /^(openpgp\.(encrypt|decrypt)|xml-crypto\.SignedXml|crypto\.(createPrivateKey|createPublicKey)|@simplewebauthn\/server\.verify(Registration|Authentication)Response|@passwordless-id\/webauthn\.server\.verify(Registration|Authentication)|openid-client\.PrivateKeyJwt|node-jose\.(JWK\.asKey|JWS\.create(Sign|Verify)|JWE\.create(Encrypt|Decrypt)))$/;
 
 /** Signature names of the W3C, as in 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256'. */
 export const XML_SIGNATURE = /^http:\/\/www\.w3\.org\/\d{4}\/.*#(rsa|ecdsa)-/;
@@ -85,6 +149,9 @@ export const SCRIPT_NAMED: ScriptName[] = [
   { api: /^jws\.(sign|createSign)$/, arg: 0, prop: 'header.alg', kind: 'jwt' },
   { api: /^jws\.verify$/, arg: 1, kind: 'jwt' },
   { api: /^jwa$/, arg: 0, kind: 'jwt' },
+  { api: /^node-jose\.JWK\.createKey$/, arg: 0, kind: 'key' },
+  { api: /^http-message-signatures\.create(Signer|Verifier)$/, arg: 1, kind: 'signature' },
+  { api: /^@peculiar\/x509\.(X509CertificateGenerator\.create(SelfSigned)?|Pkcs10CertificateRequestGenerator\.create)$/, arg: 0, prop: 'signingAlgorithm.name', kind: 'webcrypto' },
   { api: /^jwt-simple\.encode$/, arg: 2, kind: 'jwt', optional: true },
   { api: /^jwt-simple\.decode$/, arg: 3, kind: 'jwt', optional: true },
   { api: /^express-jwt(\.expressjwt)?$/, arg: 0, prop: 'algorithms', kind: 'jwt' },
@@ -122,6 +189,13 @@ export const SCRIPT_MEMBERS: ScriptMember[] = [
   { packages: ['jose'], member: /^(setProtectedHeader|setUnprotectedHeader)$/, kind: 'jwt', api: 'jose' },
   { packages: AZURE_KEYS, member: /^(sign|signData|verify|verifyData|encrypt|decrypt|wrapKey|unwrapKey)$/, kind: 'azure', api: 'Azure Key Vault' },
 ];
+
+/** COSE numbers of classical signatures, as in { alg: -7 }. */
+export const COSE_NUMBER = /^-(7|8|35|36|37|38|39|47|257|258|259)$/;
+
+/** Methods of a crypto service that the project wrote itself, and the algorithm names that are clear in their settings. */
+export const OWN_CRYPTO = /^(sign|verify|encrypt|decrypt|wrapKey|unwrapKey|deriveKey|deriveBits|generateKey(Pair)?|importKey)$/;
+export const CLEAR_NAME = /^(RSA(-OAEP(-256)?|-PSS|SSA-PKCS1-v1_5)?|ECDSA|ECDH|Ed25519|Ed448|X25519|X448)$/i;
 
 /** Azure methods with the key type in the name, and createKey(name, keyType). */
 export const AZURE_CREATE: Record<string, [Family, Purpose]> = { createRsaKey: ['RSA', 'unknown'], createEcKey: ['EC', 'unknown'] };
