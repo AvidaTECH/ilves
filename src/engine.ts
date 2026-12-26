@@ -1,7 +1,7 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
 import { classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import type { Call, Expr, Method, Param, SourceFile, Variable } from './model.ts';
-import { CERTIFICATE_KEYS, classifyJwtConstant, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KMS_CONSTANTS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
+import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -198,8 +198,8 @@ class Project {
       return;
     }
     if (file.platform !== 'dotnet') return;
-    const certificateKey = call.kind === 'call' ? CERTIFICATE_KEYS.get(member) : undefined;
-    if (certificateKey && this.isFrom(file, [], certificateKey.packages)) this.report(file, call.line, certificateKey, certificateKey.family, member, 'high', null);
+    const returned = call.kind === 'call' ? KEY_METHODS.get(member) : undefined;
+    if (returned && this.isFrom(file, [], returned.packages)) this.report(file, call.line, returned, returned.family, member, 'high', null);
     for (const arg of call.args) {
       const padding = arg.k === 'ref' ? own(PADDING_ARGUMENTS, arg.path.at(-2) ?? '') : undefined;
       if (padding && this.isFrom(file, [], padding.packages)) this.report(file, call.line, padding, 'RSA', member, 'high', null);
@@ -237,11 +237,13 @@ class Project {
   private checkConstants(file: SourceFile): void {
     for (const ref of file.refs) {
       if (ref.compared || ref.path.length < 2) continue;
-      if (KMS_CONSTANTS.has(ref.path.at(-2) ?? '') && this.isFrom(file, ref.path, KMS_PACKAGES)) {
+      const holder = ref.path.at(-2) ?? '';
+      const cloud = CLOUD_CONSTANTS.find((rule) => rule.holders.includes(holder) && this.isFrom(file, ref.path, rule.packages) && !this.importedElsewhere(file, holder, rule.packages));
+      if (cloud) {
         const constant = ref.path.at(-1) ?? '';
-        const key = classifyName(constant, 'kms');
-        if (key) this.report(file, ref.line, key, constant, 'AWS KMS ' + ref.path.at(-2), 'high', null);
-        if (this.allCrypto) this.listOther(file, ref.line, classifyOtherConstant(constant), constant, 'AWS KMS ' + ref.path.at(-2), null);
+        const key = classifyName(constant, cloud.kind);
+        if (key) this.report(file, ref.line, key, constant, cloud.service + ' ' + holder, 'high', null);
+        if (this.allCrypto) this.listOther(file, ref.line, classifyOtherConstant(constant), constant, cloud.service + ' ' + holder, null);
         continue;
       }
       const other = this.allCrypto ? OTHER_CONSTANTS[file.platform].find((r) => r.holder === ref.path.at(-2)) : undefined;
@@ -309,6 +311,12 @@ class Project {
     const imports = file.platform === 'dotnet' ? [...file.imports.map((name) => name.replace(/^global /, '')), ...this.globalImports] : file.imports;
     const inside = (name: string, pkg: string): boolean => name === pkg || name.startsWith(pkg + '.');
     return packages.some((pkg) => inside(qualified, pkg) || inside(file.namespace, pkg) || imports.some((name) => inside(name, pkg)));
+  }
+
+  /** Libraries share names such as SignatureAlgorithm, so an import of exactly this type decides. */
+  private importedElsewhere(file: SourceFile, type: string, packages: string[]): boolean {
+    const exact = file.imports.filter((name) => name.endsWith('.' + type));
+    return exact.length > 0 && !exact.some((name) => packages.some((pkg) => name.startsWith(pkg + '.')));
   }
 
   private lineage(cls: string): string[] {

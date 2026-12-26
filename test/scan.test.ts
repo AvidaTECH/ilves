@@ -171,6 +171,23 @@ test('a key in AWS KMS gets its own rule and advice', async () => {
   assert.deepEqual(finding?.recipes, []);
 });
 
+test('a key in Azure Key Vault gets its own rule and honest advice', async () => {
+  const sources = {
+    'A.java': 'import com.azure.security.keyvault.keys.cryptography.models.*; class A { Object a = SignatureAlgorithm.RS256; Object b = EncryptionAlgorithm.A256GCM; }',
+    // The same short name from another library.
+    'B.java': 'import com.azure.security.keyvault.keys.KeyClient; import io.jsonwebtoken.SignatureAlgorithm; class B { Object a = SignatureAlgorithm.ES256; }',
+    'C.java': 'class C { enum KeyType { RSA } Object a = KeyType.RSA; }',
+  };
+  const result = await scan(project(sources), true);
+  const [azure, jwt, ...others] = result.detections.map(toFinding);
+  assert.deepEqual(others, []);
+  assert.equal(azure?.ruleId, 'ILVES-AZUREKEYVAULT-RSA-SIGNATURE');
+  assert.match(azure?.fix ?? '', /no ML-KEM or ML-DSA keys for Azure/);
+  assert.deepEqual(azure?.recipes, []);
+  assert.equal(jwt?.ruleId, 'ILVES-ECDSA-SIGNATURE');
+  assert.deepEqual(result.otherCrypto?.uses.filter((use) => use.file === 'A.java').map((use) => use.family).sort(), ['AES', 'SHA-2']);
+});
+
 test('metrics: totals without file names', async () => {
   const { detections, ...rest } = await scan(project({ 'A.java': 'import java.security.*; class A { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }' }), true);
   const text = toMetrics({ version: '1', grade: 'C', ...rest, findings: detections.map(toFinding) }, 'a "b"\\c');

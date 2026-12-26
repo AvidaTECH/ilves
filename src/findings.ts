@@ -1,4 +1,4 @@
-import type { Family, Purpose } from './algorithms.ts';
+import type { Family, Purpose, Service } from './algorithms.ts';
 import type { Detection } from './engine.ts';
 import { recipesFor } from './recipes.ts';
 
@@ -58,6 +58,18 @@ const KMS_FIXES: Record<Purpose, string> = {
 /** The severity of a rule. A single finding can be lower, when it may be half of a hybrid. */
 export const usualSeverity = (purpose: Purpose): Severity => (purpose === 'encryption' || purpose === 'key-exchange' ? 'high' : 'medium');
 
+/** Advice for keys in Azure Key Vault. The Microsoft pages "Key types, algorithms, and operations" for Key Vault and Managed HSM, read on 26 December 2026, name no ML-KEM or ML-DSA keys. */
+const AZURE_NONE = 'Microsoft documents no ML-KEM or ML-DSA keys for Azure Key Vault or Managed HSM (checked December 2026). ';
+const AZURE_AES = 'If only your own services encrypt and decrypt, use a 256-bit AES key (oct-HSM), which needs Key Vault Premium or Managed HSM. ';
+const AZURE_FIXES: Record<Purpose, string> = {
+  encryption: AZURE_NONE + AZURE_AES + 'If others send you secrets, plan for ML-KEM (FIPS 203) and keep the key easy to replace.',
+  'key-exchange': AZURE_NONE + 'Plan for ML-KEM (FIPS 203) and keep the key easy to replace.',
+  signature: AZURE_NONE + 'Plan for ML-DSA (FIPS 204), and keep the key type and the algorithm easy to change.',
+  unknown: AZURE_NONE + 'Find out what the key is for. ' + AZURE_AES + 'For signatures, plan for ML-DSA (FIPS 204).',
+};
+
+const SERVICE_FIXES: Record<Service, Record<Purpose, string>> = { 'AWS KMS': KMS_FIXES, 'Azure Key Vault': AZURE_FIXES };
+
 function severityOf({ purpose, nearPostQuantum }: Detection): Severity {
   return purpose === 'key-exchange' && nearPostQuantum ? 'low' : usualSeverity(purpose);
 }
@@ -68,10 +80,10 @@ export function toFinding(detection: Detection & { inTests: boolean }): Finding 
   const hybridNote = severity === 'low' ? ' This file also uses a post-quantum algorithm, so this may be one half of a hybrid, which is fine. Please check.' : '';
   return {
     ...detection,
-    ruleId: 'ILVES-' + (service ? service.replace(' ', '') + '-' : '') + family.toUpperCase() + '-' + (purpose === 'unknown' ? 'KEY' : purpose.toUpperCase()),
+    ruleId: 'ILVES-' + (service ? service.toUpperCase().replaceAll(' ', '') + '-' : '') + family.toUpperCase() + '-' + (purpose === 'unknown' ? 'KEY' : purpose.toUpperCase()),
     severity,
     explanation: (service ? service + ': ' : '') + FAMILY_NAMES[family] + ' ' + EXPLANATIONS[purpose] + hybridNote,
-    fix: service ? KMS_FIXES[purpose] : FIXES[purpose],
+    fix: service ? SERVICE_FIXES[service][purpose] : FIXES[purpose],
     // The code examples make their own keys, which does not help with a key inside a cloud service.
     recipes: service ? [] : recipesFor(detection.file, purpose),
   };

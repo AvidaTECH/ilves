@@ -76,10 +76,10 @@ RSA, DSA, Diffie-Hellman, ECDH, ECDSA, EdDSA, X25519/X448 and ElGamal.
 
 | Language | Libraries |
 |---|---|
-| Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security, AWS KMS |
-| C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt, AWS KMS |
+| Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security, AWS KMS, Azure Key Vault |
+| C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt, AWS KMS, Azure Key Vault |
 
-For AWS KMS, Ilves reads the key types named in your code. It does not connect to your AWS account.
+For AWS KMS and Azure Key Vault, Ilves reads the key types and algorithms named in your code. It does not connect to your cloud account. For Azure it knows the current libraries (`com.azure` and `Azure.Security.KeyVault.Keys`), not the retired ones.
 
 Test code is counted separately. AES, SHA-2, MD5 and others are not findings, because this kind of quantum attack does not break them. To list them too, for a full crypto inventory, use `--all-crypto`. It marks the ones that are weak today, such as MD5 and DES. It never changes the grade, `--fail-on` or the SARIF report.
 
@@ -114,7 +114,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 
 ## Planned
 
-Azure Key Vault and Google Cloud KMS.
+Google Cloud KMS.
 
 ## Licence
 

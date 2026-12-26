@@ -1,4 +1,4 @@
-import type { Family, NameKind, Purpose } from './algorithms.ts';
+import type { Family, NameKind, Purpose, Service } from './algorithms.ts';
 import type { Platform } from './model.ts';
 
 /** An API that receives the algorithm as text, such as Signature.getInstance("SHA256withRSA"). */
@@ -15,6 +15,8 @@ export interface FixedApi {
   packages: string[];
   family: Family;
   purpose: Purpose;
+  /** Set when a cloud service holds the key. */
+  service?: Service;
 }
 
 const JCA = ['java.security', 'javax.crypto'];
@@ -22,6 +24,10 @@ const BC_JAVA = ['org.bouncycastle'];
 const NIMBUS = ['com.nimbusds.jose'];
 const BC_NET = ['Org.BouncyCastle'];
 const NET = ['System.Security.Cryptography'];
+const AZURE_JAVA = ['com.azure.security.keyvault.keys'];
+const AZURE_NET = ['Azure.Security.KeyVault.Keys'];
+/** Azure types that hold constants and can also be made from text. */
+const AZURE_TYPES = ['KeyType', 'SignatureAlgorithm', 'EncryptionAlgorithm', 'KeyWrapAlgorithm', 'SecureKeyWrapAlgorithm', 'KeyExportEncryptionAlgorithm'];
 
 export const NAMED_APIS: Record<Platform, NamedApi[]> = {
   jvm: [
@@ -31,6 +37,7 @@ export const NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'Cipher', member: 'getInstance', packages: JCA, arg: 0, kind: 'cipher' },
     { type: 'KeyAgreement', member: 'getInstance', packages: JCA, arg: 0, kind: 'agreement' },
     { type: 'JcaContentSignerBuilder', member: 'new', packages: BC_JAVA, arg: 0, kind: 'signature' },
+    ...AZURE_TYPES.map((type): NamedApi => ({ type, member: 'fromString', packages: AZURE_JAVA, arg: 0, kind: 'azure' })),
   ],
   dotnet: [
     { type: 'AsymmetricAlgorithm', member: 'Create', packages: NET, arg: 0, kind: 'key' },
@@ -40,6 +47,7 @@ export const NAMED_APIS: Record<Platform, NamedApi[]> = {
     { type: 'CipherUtilities', member: 'GetCipher', packages: BC_NET, arg: 0, kind: 'cipher' },
     { type: 'AgreementUtilities', member: 'GetBasicAgreement', packages: BC_NET, arg: 0, kind: 'agreement' },
     { type: 'Asn1SignatureFactory', member: 'new', packages: BC_NET, arg: 0, kind: 'signature' },
+    ...AZURE_TYPES.map((type): NamedApi => ({ type, member: 'new', packages: AZURE_NET, arg: 0, kind: 'azure' })),
   ],
 };
 
@@ -63,8 +71,14 @@ export const KNOWN_CONSTANTS = new Map([
   ['KeyProperties.ENCRYPTION_PADDING_RSA_OAEP', 'OAEPPadding'],
 ]);
 
-const table = (packages: string[], entries: [string, Family, Purpose][]): Map<string, FixedApi> =>
-  new Map(entries.flatMap(([names, family, purpose]) => names.split(' ').map((name): [string, FixedApi] => [name, { packages, family, purpose }])));
+const table = (packages: string[], entries: [string, Family, Purpose][], service?: Service): Map<string, FixedApi> =>
+  new Map(entries.flatMap(([names, family, purpose]) => names.split(' ').map((name): [string, FixedApi] => [name, { packages, family, purpose, ...(service ? { service } : {}) }])));
+
+// The curve of an EC key is set on the same options object, so it is not a second finding.
+const AZURE_KEYS: [string, Family, Purpose][] = [
+  ['creatersakeyoptions', 'RSA', 'unknown'],
+  ['createeckeyoptions', 'EC', 'unknown'],
+];
 
 // Class names are the same in Bouncy Castle for Java and .NET except for upper and lower case.
 const BOUNCY_CASTLE: [string, Family, Purpose][] = [
@@ -101,6 +115,7 @@ export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
       ['ecdsasigner', 'ECDSA', 'signature'],
       ['ed25519signer', 'EdDSA', 'signature'],
     ]),
+    ...table(AZURE_JAVA, AZURE_KEYS, 'Azure Key Vault'),
   ]),
   dotnet: new Map([
     ...table(BC_NET, BOUNCY_CASTLE),
@@ -111,6 +126,7 @@ export const CONSTRUCTORS: Record<Platform, Map<string, FixedApi>> = {
       ['ecdiffiehellmancng ecdiffiehellmanopenssl', 'ECDH', 'key-exchange'],
       ['dsacryptoserviceprovider dsacng dsaopenssl', 'DSA', 'signature'],
     ]),
+    ...table(AZURE_NET, AZURE_KEYS, 'Azure Key Vault'),
   ]),
 };
 
@@ -131,6 +147,16 @@ export const STATIC_CALLS: Record<Platform, Map<string, FixedApi>> = {
       ['Algorithm.RSA256 Algorithm.RSA384 Algorithm.RSA512', 'RSA', 'signature'],
       ['Algorithm.ECDSA256 Algorithm.ECDSA384 Algorithm.ECDSA512', 'ECDSA', 'signature'],
     ]),
+    ...table(
+      AZURE_JAVA,
+      [
+        ['JsonWebKey.fromRsa', 'RSA', 'unknown'],
+        ['JsonWebKey.fromEc', 'EC', 'unknown'],
+        ['EncryptParameters.createRsa15Parameters EncryptParameters.createRsaOaepParameters EncryptParameters.createRsaOaep256Parameters', 'RSA', 'encryption'],
+        ['DecryptParameters.createRsa15Parameters DecryptParameters.createRsaOaepParameters DecryptParameters.createRsaOaep256Parameters', 'RSA', 'encryption'],
+      ],
+      'Azure Key Vault',
+    ),
   ]),
   dotnet: new Map([
     ...table(NET, [
@@ -143,15 +169,29 @@ export const STATIC_CALLS: Record<Platform, Map<string, FixedApi>> = {
       ['Ed25519.Sign Ed25519.Verify Ed25519.GeneratePublicKey', 'EdDSA', 'signature'],
       ['X25519.ScalarMult X25519.CalculateAgreement', 'XDH', 'key-exchange'],
     ]),
+    ...table(
+      AZURE_NET,
+      [
+        ['EncryptParameters.Rsa15Parameters EncryptParameters.RsaOaepParameters EncryptParameters.RsaOaep256Parameters', 'RSA', 'encryption'],
+        ['DecryptParameters.Rsa15Parameters DecryptParameters.RsaOaepParameters DecryptParameters.RsaOaep256Parameters', 'RSA', 'encryption'],
+      ],
+      'Azure Key Vault',
+    ),
   ]),
 };
 
-/** .NET extension methods that read a key from a certificate, keyed by method name. */
-export const CERTIFICATE_KEYS = table(NET, [
-  ['GetRSAPrivateKey GetRSAPublicKey', 'RSA', 'unknown'],
-  ['GetECDsaPrivateKey GetECDsaPublicKey', 'ECDSA', 'signature'],
-  ['GetECDiffieHellmanPrivateKey GetECDiffieHellmanPublicKey', 'ECDH', 'key-exchange'],
-  ['GetDSAPrivateKey GetDSAPublicKey', 'DSA', 'signature'],
+/** .NET methods that return a key from a certificate or from Azure Key Vault, keyed by method name. */
+export const KEY_METHODS = new Map([
+  ...table(NET, [
+    ['GetRSAPrivateKey GetRSAPublicKey', 'RSA', 'unknown'],
+    ['GetECDsaPrivateKey GetECDsaPublicKey', 'ECDSA', 'signature'],
+    ['GetECDiffieHellmanPrivateKey GetECDiffieHellmanPublicKey', 'ECDH', 'key-exchange'],
+    ['GetDSAPrivateKey GetDSAPublicKey', 'DSA', 'signature'],
+  ]),
+  ...table(AZURE_NET, [
+    ['CreateRSA CreateRSAAsync ToRSA', 'RSA', 'unknown'],
+    ['ToECDsa', 'ECDSA', 'signature'],
+  ], 'Azure Key Vault'),
 ]);
 
 /** .NET calls whose padding argument shows what an RSA key is used for. */
@@ -185,8 +225,11 @@ export const JWT_CONSTANTS: Record<Platform, ConstantRule[]> = {
 
 /** AWS KMS for Java (version 2 and 1) and .NET. */
 export const KMS_PACKAGES = ['software.amazon.awssdk.services.kms', 'com.amazonaws.services.kms', 'Amazon.KeyManagementService'];
-/** Types whose constants name a key spec or an algorithm. */
-export const KMS_CONSTANTS = new Set(['KeySpec', 'CustomerMasterKeySpec', 'DataKeyPairSpec', 'SigningAlgorithmSpec', 'EncryptionAlgorithmSpec', 'KeyAgreementAlgorithmSpec', 'WrappingKeySpec', 'AlgorithmSpec']);
+/** Cloud services, and their types whose constants name a key type or an algorithm. */
+export const CLOUD_CONSTANTS: { service: Service; kind: NameKind; packages: string[]; holders: string[] }[] = [
+  { service: 'AWS KMS', kind: 'kms', packages: KMS_PACKAGES, holders: ['KeySpec', 'CustomerMasterKeySpec', 'DataKeyPairSpec', 'SigningAlgorithmSpec', 'EncryptionAlgorithmSpec', 'KeyAgreementAlgorithmSpec', 'WrappingKeySpec', 'AlgorithmSpec'] },
+  { service: 'Azure Key Vault', kind: 'azure', packages: [...AZURE_JAVA, ...AZURE_NET], holders: AZURE_TYPES },
+];
 /** Request methods that also take the name as text, such as keySpec("RSA_2048"). */
 export const KMS_SETTER = /^(with|set)?(KeySpec|CustomerMasterKeySpec|KeyPairSpec|SigningAlgorithm|EncryptionAlgorithm|KeyAgreementAlgorithm|WrappingKeySpec|WrappingAlgorithm)$/i;
 

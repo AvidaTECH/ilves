@@ -68,9 +68,9 @@ export function classifyOther(name: string): OtherAlgorithm[] {
 export function classifyOtherConstant(name: string): OtherAlgorithm[] {
   const jose = /^(HS|RS|PS|ES)(256|384|512)K?$/.exec(name);
   if (jose) return classifyOther(jose[1] === 'HS' ? 'HmacSHA256' : 'SHA256');
-  if (/^A(128|192|256)(GCM|KW|CBC)/.test(name)) return classifyOther(/HS\d/.test(name) ? 'AES HmacSHA256' : 'AES');
-  // The default key of AWS KMS is an AES-256 key.
-  if (name === 'SYMMETRIC_DEFAULT') return classifyOther('AES');
+  if (/^A(128|192|256)(GCM|KW|CBC)/i.test(name)) return classifyOther(/HS\d/.test(name) ? 'AES HmacSHA256' : 'AES');
+  // The default key of AWS KMS is an AES-256 key. Azure calls its AES keys 'oct'.
+  if (/^(SYMMETRIC_DEFAULT|OCT(_?HSM)?)$/i.test(name)) return classifyOther('AES');
   return classifyOther(name);
 }
 
@@ -164,6 +164,7 @@ export const OTHER_CONSTRUCTORS: Record<Platform, Map<string, OtherType>> = {
       ['macsigner macverifier', 'HMAC'],
       ['aesencrypter aesdecrypter', 'AES'],
     ]),
+    ...types(['com.azure.security.keyvault.keys'], [['createoctkeyoptions', 'AES']]),
   ]),
   dotnet: new Map([
     ...types(BC_NET, BOUNCY_CASTLE),
@@ -182,6 +183,7 @@ export const OTHER_CONSTRUCTORS: Record<Platform, Map<string, OtherType>> = {
       ['hmacsha3_256 hmacsha3_384 hmacsha3_512', 'HMAC SHA3'],
       ['rfc2898derivebytes', 'PBKDF2'],
     ]),
+    ...types(['Azure.Security.KeyVault.Keys'], [['createoctkeyoptions', 'AES']]),
   ]),
 };
 
