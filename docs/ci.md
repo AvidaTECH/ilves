@@ -29,7 +29,7 @@ To show results under Security, upload the SARIF file with `github/codeql-action
 GitLab CI, Jenkins, Azure DevOps and AWS CodeBuild can run the same commands. We have not run them on these services yet.
 
 ```sh
-npm install --global ilves@0.1.0
+npm install --global ilves@0.2.0
 ilves scan . --sarif ilves.sarif --cbom ilves.cbom.json --fail-on high
 ```
 
