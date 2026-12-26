@@ -17,7 +17,7 @@ The linter only looks for mistakes. It does not format code, so keep the style o
 
 ## Add a rule
 
-1. Add the API to the right table in [`src/rules.ts`](src/rules.ts). Check the class and package names in the library's documentation. Rules for JavaScript and TypeScript are in [`src/script-rules.ts`](src/script-rules.ts) and match the full name of a call, such as `crypto.createSign`. New algorithm names go in [`src/algorithms.ts`](src/algorithms.ts).
+1. Add the API to the right table in [`src/rules.ts`](src/rules.ts). Check the class and package names in the library's documentation. Rules for JavaScript and TypeScript are in [`src/script-rules.ts`](src/script-rules.ts) and match the full name of a call, such as `crypto.createSign`. Methods of objects, such as `cert.sign()`, are in `SCRIPT_METHODS`. New algorithm names go in [`src/algorithms.ts`](src/algorithms.ts).
 2. Add code that uses it to a file in `test/fixtures/java`, `test/fixtures/kotlin`, `test/fixtures/csharp` or `test/fixtures/javascript`. The tests pick up new files by themselves.
 3. End every vulnerable line with a comment that names the family and the purpose:
 

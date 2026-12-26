@@ -4,7 +4,8 @@ export type Expr =
   | { k: 'ref'; path: string[]; line: number }
   | { k: 'concat'; parts: Expr[] }
   | { k: 'alt'; options: Expr[] }
-  | { k: 'call'; path: string[] }
+  /** 'created' marks a new object, as in 'new KeyParams()'. */
+  | { k: 'call'; path: string[]; created?: boolean }
   /** A value such as { algorithm: 'RS256' }. The name '...' stands for all the properties of another object. */
   | { k: 'object'; props: { name: string; value: Expr }[]; line: number }
   /** One property of an object. The name '*' stands for any of them. */
@@ -90,6 +91,8 @@ export interface SourceFile {
   defaultName?: string;
   /** Imported names. A trailing '.*' marks a whole package or namespace. */
   imports: string[];
+  /** Packages that a JavaScript file keeps in a property, as in 'obj.crypto = require("crypto")', by the name of the property. */
+  kept?: [name: string, path: string[]][];
   calls: Call[];
   refs: Ref[];
   methods: Method[];

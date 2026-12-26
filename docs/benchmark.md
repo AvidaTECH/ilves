@@ -7,10 +7,11 @@
 | [Java and C#](#java-and-c) | **76/86** | 86/86 |
 | [Kotlin](#kotlin), algorithm written in the code | **60/67** | 64/67 |
 | [Nimbus JOSE classes](#nimbus-jose-classes), outside test code | **29/37** | 37/37 |
-| [JavaScript and TypeScript](#javascript-and-typescript), second round | **26/97** | 53/97 |
+| [JavaScript and TypeScript](#javascript-and-typescript), third round | **17/111** | 47/111 |
 
 - **First run:** Ilves had never seen this code or its answers. Use these numbers to judge how it will do on your code.
 - **Now:** a new run on 26 December 2026 with commit `918019c`, which is newer than version 0.3.2. We had seen the answers when we made the changes, so these numbers only show what was fixed.
+- The JavaScript numbers come from a later run on the same day, with the fixes described below.
 - The independent test had no false alarms in either run.
 
 Details of each test:
@@ -162,9 +163,29 @@ Both are fixed. Ilves now finds all 156, but that is no longer a fair test. The 
 
 ## JavaScript and TypeScript
 
-**On code it had not seen, Ilves found about a quarter of the places in product code.** Support for these languages is early.
+**On code it had not seen, Ilves found between 12% and 27% of the places in product code.** Support for these languages is early.
 
-Run on 26 December 2026 in two rounds. Each time, a separate AI agent chose the repos and froze the answer list. It had no access to the rules, only to a short description of the project. The lists count every place that uses or names a quantum-vulnerable algorithm, also when only the key decides which one. No other tool was tested.
+Run on 26 December 2026 in three rounds. Each time, a separate AI agent chose the repos and froze the answer list. It had no access to the rules, only to a short description of the project. The lists count every place that uses or names a quantum-vulnerable algorithm, also when only the key decides which one. No other tool was tested.
+
+### Third round
+
+Run after new rules for about 30 more libraries, on new repos.
+
+| Repo | Commit | First run, outside test code | After fixes, outside test code |
+|---|---|---|---|
+| Ylianst/MeshCentral (JavaScript) | `9c62588` | 12/83 | 42/83 |
+| Chocobozzz/PeerTube (TypeScript) | `0f75cdc` | 4/16 | 4/16 |
+| documenso/documenso (TypeScript) | `1af8027` | 1/12 | 1/12 |
+| **Total** | | **17/111** | **47/111** |
+
+- **The first run is the fair result, and it is weak.** It also listed 4 more places as not checked.
+- **One repo dominates.** MeshCentral has 83 of the 111 places. It keeps its packages on shared objects, as in `obj.crypto = require('crypto')`, and Ilves did not follow that. It does now, which is the whole difference in the second column.
+- **31 of the 111 places are calls to a helper of the project itself**, such as every call of a function that makes an RSA key. Ilves reports the crypto inside the helper, but not each of these calls.
+- **What else it misses:** TLS cipher lists (9 places), packages it does not know, and algorithms written as object identifiers.
+- **No false alarms.** Five findings of the first run were not on the list, and six after the fixes. All were read by hand and are real.
+- The agent saw the project instructions of Ilves, which describe its structure but not its rules.
+- The list has 150 more places marked as optional, which are not in the table. Ilves finds 8 of them after the fixes.
+- With all fixes so far, Ilves finds 63 of 97 in the second round and 91 of 113 in the first. These are not fair results.
 
 ### Second round
 

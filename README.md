@@ -84,7 +84,7 @@ RSA, DSA, Diffie-Hellman, ECDH (also as DHKEM), ECDSA, EdDSA, X25519/X448 and El
 |---|---|
 | Java, Kotlin | JCA/JCE, Bouncy Castle, jjwt, Auth0 JWT, Nimbus JOSE, jose4j, Spring Security, AWS KMS, Azure Key Vault, Google Cloud KMS |
 | C# | System.Security.Cryptography, Bouncy Castle, Microsoft.IdentityModel, jose-jwt, AWS KMS, Azure Key Vault, Google Cloud KMS |
-| JavaScript, TypeScript | Node.js crypto, Web Crypto, jsonwebtoken, jose, jws, express-jwt, passport-jwt, fast-jwt, @nestjs/jwt, node-forge, node-rsa, elliptic, noble, TweetNaCl, libsodium, OpenPGP.js, node-saml, jsrsasign, ssh2, sshpk, web-push, AWS KMS, Azure Key Vault, Google Cloud KMS |
+| JavaScript, TypeScript | Node.js crypto, Web Crypto, jsonwebtoken, jose, jws, express-jwt, passport-jwt, fast-jwt, @nestjs/jwt, node-forge, node-rsa, elliptic, noble, TweetNaCl, libsodium, OpenPGP.js, node-saml, samlify, jsrsasign, ssh2, sshpk, web-push, jwks-rsa, google-auth-library, Firebase Admin, GitHub App logins, SimpleWebAuthn, @peculiar/x509, PKI.js, nodemailer DKIM, acme-client, ethers, viem, AWS KMS, Azure Key Vault, Google Cloud KMS |
 
 For AWS KMS, Azure Key Vault and Google Cloud KMS, Ilves reads the key types and algorithms named in your code. It does not connect to your cloud account. For Azure it knows the current libraries (`com.azure` and `Azure.Security.KeyVault.Keys`), not the retired ones.
 
@@ -118,7 +118,7 @@ The grade is a summary of what Ilves found in code, not a security certification
 - Reads source code only: no dependencies, configuration, certificates or TLS settings.
 - Lists algorithms chosen at run time as not checked.
 - Reports a syntax error for a few new Java forms, such as code before `super(...)`, and for some rare Kotlin forms. It still reads the rest of the file, but can miss findings near the error.
-- Support for JavaScript and TypeScript is early. In our last test on unseen code, Ilves found 26 of 97 places in product code. A project with these languages gets a B at best for now.
+- Support for JavaScript and TypeScript is early. In our last test on unseen code, Ilves found 17 of 111 places in product code. A project with these languages gets a B at best for now.
 - In JavaScript, the key often decides the algorithm, as in `createSign('sha256')`. Ilves then reports "RSA or elliptic-curve". It does not read code inside `.vue`, `.svelte` or HTML files, minified files, or import shortcuts such as `@/keys`.
 - Does not know when ML-DSA is combined with RSA or an elliptic curve in one signature. The older part can be reported as if it stood alone.
 - Misses real uses. See the [benchmark](docs/benchmark.md) for results on unseen code.
