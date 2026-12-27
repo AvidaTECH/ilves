@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ilves: is your code ready for quantum computers?</title>
+<meta name="description" content="Paste a link to a public GitHub repository and see which cryptography a large quantum computer could break. The scan runs in your browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="report.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="web/page.js"></script>
+</head>
+<body>
+<div class="site"><img src="icon.svg" alt="" width="36" height="36"><strong>Ilves</strong><a href="https://github.com/AvidaTECH/ilves">GitHub</a></div>
+
+<section class="view" id="start">
+<h1 tabindex="-1">Is your code ready for quantum computers?</h1>
+<p class="lead">Ilves finds cryptography that a large quantum computer could break, gives your project a grade and shows how to fix it.</p>
+<form class="ask" novalidate><label for="repo">Link to a public GitHub repository</label><div class="line"><input id="repo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://github.com/owner/project" aria-describedby="bad-link"><button class="go" type="submit">Scan</button></div>
+<p class="bad" id="bad-link" role="alert" hidden>Use the link of a repository, such as https://github.com/owner/project. Only its main branch is scanned.</p>
+<p class="hint">Reads Java, Kotlin, C#, JavaScript, TypeScript and Go. <button class="link" type="button" id="sample">See a sample report</button></p></form>
+<div class="own"><p><strong>Code on this computer?</strong> It stays here. Nothing is uploaded.</p><button class="plain" type="button" id="choose">Choose a folder</button><input type="file" id="folder" webkitdirectory hidden aria-label="Folder to scan">
+<p class="hint" id="upload-note" hidden>Your browser may ask if you want to upload the files. This page only reads them and sends them nowhere.</p></div>
+<noscript><p class="note">This page needs JavaScript, because your browser does the scan.</p></noscript>
+<ul class="facts"><li><strong>Your browser does the scan</strong>It reads your folder, or downloads the files from GitHub. The code and the link are not sent to us.</li><li><strong>No account, no tracking</strong>We never ask for a GitHub password or token, and we do not publish results.</li><li><strong>For every build</strong>Use the free command line tool on your computer or in your pipeline. It reads Java, Kotlin and C# now, and the other languages from version 0.4.0.<pre class="cmd"><code>npx ilves scan .</code></pre></li></ul>
+</section>
+
+<section class="view" id="scanning" hidden>
+<h1 tabindex="-1">Scanning <span id="scan-name"></span></h1><p class="lead">Keep this page open. You can stop at any time.</p>
+<progress id="bar" aria-label="Files downloaded"></progress>
+<ol class="steps"><li id="step-list"><span>Get the list of files</span><span></span></li><li id="step-load"><span id="load-name">Download the code</span><span></span></li><li id="step-read"><span>Find cryptography</span><span></span></li></ol>
+<p class="act"><button class="plain again" type="button">Stop</button></p>
+</section>
+
+<div class="view" id="result" hidden>
+<div class="bar"><span id="result-note"></span><button class="plain" type="button" id="save">Save report</button><button class="plain again" type="button">Scan another</button></div>
+<div id="report"></div>
+</div>
+
+<section class="view" id="problem" hidden>
+<h1 tabindex="-1" id="problem-name"></h1><p class="lead" id="problem-why"></p>
+<div class="note"><p id="problem-help"></p><pre class="cmd"><code id="problem-command"></code></pre></div>
+<p class="act"><button class="plain again" type="button">Scan another repository</button></p>
+</section>
+
+<div class="foot"><div>The grade covers only what Ilves found in source code. It is not a security certification. Ilves is open source, made by Avida TECH.</div></div>
+</body>
+</html>

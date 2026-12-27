@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import type { Purpose } from './algorithms.ts';
 import type { LanguageId } from './model.ts';
 
@@ -30,8 +29,9 @@ export function recipesFor(file: string, purpose: Purpose): string[] {
     .map(([name]) => name);
 }
 
-export function readRecipe(name: string): string {
+/** The file of an example in the folder 'recipes'. */
+export function recipeFile(name: string): string {
   const recipe = Object.hasOwn(RECIPES, name) ? RECIPES[name] : undefined;
   if (!recipe) throw new Error('Unknown recipe. Choose one of: ' + recipeNames().join(', '));
-  return readFileSync(new URL('../recipes/' + recipe.file, import.meta.url), 'utf8');
+  return recipe.file;
 }

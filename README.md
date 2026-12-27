@@ -31,7 +31,9 @@ Ilves is a post-quantum cryptography (PQC) scanner for source code. RSA, Diffie-
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22.18 or newer.
+To try it without installing anything, open [ilves.avidatech.eu](https://ilves.avidatech.eu) and choose a folder on your computer or paste the link of a public GitHub repository. The scan runs in your browser, for up to 10,000 code files.
+
+On your own computer, you need [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```sh
 npx ilves scan .

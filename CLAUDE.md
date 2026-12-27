@@ -19,6 +19,7 @@ Command line scanner that finds quantum-vulnerable cryptography in Java, Kotlin,
 - `src/read.ts` reads files in threads (`src/worker.ts`) and survives files that crash or hang.
 - `src/inventory.ts` holds the rules for `--all-crypto`. They must never change findings or the grade.
 - `src/findings.ts`, `src/grade.ts`, `src/report.ts`, `src/html.ts`, `src/gitlab.ts` and `src/cbom.ts` make the results and reports.
+- `web/` is the web page. It runs the same engine in the browser, so the files it imports from `src/` must not use Node.js. `src/paths.ts`, `src/batches.ts` and `src/result.ts` are shared with the command line. `npm run build && npm run build:web` writes it to `dist-web/`.
 - `recipes/` has the fix examples. `test/fixtures/` has the test code. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a rule.
 
 ## Rules

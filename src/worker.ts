@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import type { FoundFile } from './files.ts';
+import type { FoundFile } from './paths.ts';
 import { fileReader, type WorkerInput } from './read.ts';
 
 /** A thread that reads and parses the files it is given. It gets one batch at a time. */

@@ -1,6 +1,3 @@
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { Language, Parser, type Node } from 'web-tree-sitter';
 import { readCSharp, splitBranches } from './languages/csharp.ts';
 import { readGo, rewriteGo } from './languages/go.ts';
@@ -10,9 +7,13 @@ import { readKotlin } from './languages/kotlin.ts';
 import { rewriteKotlinSyntax } from './languages/kotlin-syntax.ts';
 import type { LanguageId, SourceFile } from './model.ts';
 
-interface Adapter {
+/** The npm package of a grammar and the file in it. */
+export interface Grammar {
   grammar: string;
   wasm: string;
+}
+
+interface Adapter extends Grammar {
   /** 'folder' is the import path of a Go package. */
   read: (root: Node, path: string, folder: string) => SourceFile;
   /** Prepares the text for the grammar. A file with conditional compilation becomes several copies that are parsed one by one. */
@@ -30,18 +31,15 @@ const ADAPTERS: Record<LanguageId, Adapter> = {
   typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => [rewriteScript(text)] },
 };
 
-/** Released builds carry their own grammars. A source checkout uses the ones in node_modules. */
-function grammarFile(adapter: Adapter): string {
-  const bundled = fileURLToPath(new URL('./grammars/' + adapter.wasm, import.meta.url));
-  return existsSync(bundled) ? bundled : createRequire(import.meta.url).resolve(adapter.grammar + '/' + adapter.wasm);
-}
+export type Reader = (text: string, path: string, language: LanguageId, folder?: string) => SourceFile[];
 
-export async function createReader(languages: Iterable<LanguageId>): Promise<(text: string, path: string, language: LanguageId, folder?: string) => SourceFile[]> {
-  await Parser.init();
+/** 'locate' gives the file or address of a grammar. 'library' is the address of the parser itself, when it is not next to its script. */
+export async function createReader(languages: Iterable<LanguageId>, locate: (grammar: Grammar) => string, library?: string): Promise<Reader> {
+  await Parser.init(library === undefined ? undefined : { locateFile: () => library });
   const parsers = new Map<LanguageId, Parser>();
   for (const id of new Set(languages)) {
     const parser = new Parser();
-    parser.setLanguage(await Language.load(grammarFile(ADAPTERS[id])));
+    parser.setLanguage(await Language.load(locate(ADAPTERS[id])));
     parsers.set(id, parser);
   }
   return (text, path, language, folder = '') => {

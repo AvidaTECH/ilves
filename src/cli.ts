@@ -5,14 +5,16 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { toCbom } from './cbom.ts';
 import { clone, isRepositoryUrl } from './clone.ts';
-import { SEVERITIES, toFinding, type Severity } from './findings.ts';
+import { SEVERITIES, type Severity } from './findings.ts';
 import { toCodeQuality } from './gitlab.ts';
-import { gradeOf, notFullyRead } from './grade.ts';
+import { notFullyRead } from './grade.ts';
 import { toHtml } from './html.ts';
 import { writeReport } from './output.ts';
 import { projectName, toMetrics } from './metrics.ts';
-import { readRecipe, recipeNames } from './recipes.ts';
+import { readRecipe } from './read-recipe.ts';
+import { recipeNames } from './recipes.ts';
 import { clean, toJson, toSarif, toText, type Report } from './report.ts';
+import { reportOf } from './result.ts';
 import { scan } from './scan.ts';
 
 const HELP = `Usage: ilves scan <folder or https URL> [options]
@@ -106,11 +108,7 @@ async function scanTarget(target: string, allCrypto: boolean): Promise<Report> {
   return scanFolder(target, allCrypto);
 }
 
-async function scanFolder(folder: string, allCrypto: boolean): Promise<Report> {
-  const { detections, ...rest } = await scan(folder, allCrypto);
-  const findings = detections.map(toFinding);
-  return { version, grade: gradeOf(findings, rest.unresolved.length + notFullyRead(rest) + rest.earlySupportFiles, rest.filesScanned), ...rest, findings };
-}
+const scanFolder = async (folder: string, allCrypto: boolean): Promise<Report> => reportOf(await scan(folder, allCrypto), version);
 
 try {
   process.exitCode = await main();

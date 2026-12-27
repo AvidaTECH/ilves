@@ -1,6 +1,6 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
 import { GO_KEY_ARGUMENTS, GO_NAMED, GO_SETTINGS, GO_SIGNERS, GO_TYPES, GO_UNKNOWN, goConstant, goCreated, goFixed, goKey, isGoCryptoConstant, splitApi } from './go-rules.ts';
-import { isTestPath } from './files.ts';
+import { isTestPath } from './paths.ts';
 import { classifyGoCall, classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import { POST_QUANTUM_NAME, type Call, type EnumConstant, type Expr, type Method, type Param, type Ref, type SourceFile, type Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
