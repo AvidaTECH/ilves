@@ -1,5 +1,5 @@
 import { classifyName, type Family, type NameKind, type Purpose, type Service } from './algorithms.ts';
-import { GO_KEY_ARGUMENTS, GO_NAMED, GO_SETTINGS, GO_TYPES, GO_UNKNOWN, goConstant, goCreated, goFixed, goKey, isGoCryptoConstant, splitApi } from './go-rules.ts';
+import { GO_KEY_ARGUMENTS, GO_NAMED, GO_SETTINGS, GO_SIGNERS, GO_TYPES, GO_UNKNOWN, goConstant, goCreated, goFixed, goKey, isGoCryptoConstant, splitApi } from './go-rules.ts';
 import { isTestPath } from './files.ts';
 import { classifyGoCall, classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import { POST_QUANTUM_NAME, type Call, type EnumConstant, type Expr, type Method, type Param, type Ref, type SourceFile, type Variable } from './model.ts';
@@ -57,6 +57,8 @@ interface Resolved {
   params: { method: Method; index: number; prop?: string }[];
   /** An object was found, and it does not have the property. */
   absent?: boolean;
+  /** A constant of a crypto library names the algorithm. It is reported where it is written. */
+  constant?: boolean;
 }
 
 interface Wrapper {
@@ -218,7 +220,12 @@ class Project {
     for (const { place, wrapper } of this.passedIn) if (isOpen(wrapper) || !isReached(wrapper, isTestPath(place.file))) this.unresolved.set(place.file + ':' + place.line, place);
     // Settings come last, because a call that receives them may already be reported.
     for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkProperty(file, item));
-    for (const file of this.files) if (file.platform === 'node' || file.platform === 'go') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
+    const checkSettings = (inDefinitions: boolean): void => {
+      for (const file of this.files) if (file.platform === 'node' || file.platform === 'go') for (const call of file.calls) if (call.path[0] === '{}' && isGoDefinition(file, call) === inDefinitions) for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
+    };
+    checkSettings(false);
+    // A constant that is used somewhere is reported there.
+    checkSettings(true);
     const byPlace = (a: Location, b: Location): number => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line);
     return {
       detections: [...this.detections.values()].sort(byPlace),
@@ -433,16 +440,47 @@ class Project {
 
   /** A name such as 'jwsAlg' with a value such as 'RS256' is clear without a crypto library, for example in a settings file. */
   private checkSetting(file: SourceFile, call: ListItem): void {
-    const arg = call.args[0];
-    if (!arg || !/alg/i.test(call.path[1] ?? '')) return;
     this.steps = 0;
+    const given = call.args[0];
+    if (!given || !/alg/i.test(call.path[1] ?? '')) return;
+    const arg = file.platform === 'go' ? this.withoutCopies(given, { file, cls: call.cls, method: call.method }) : given;
+    if (!arg) return;
     const isAlgorithm = /^alg(orithm)?$/i.test(call.path[1] ?? '');
     for (const { text, at } of this.resolve(arg, { file, cls: call.cls, method: call.method }, 0).values) {
-      const found = isAlgorithm && COSE_NUMBER.test(text) ? classifyName(text, 'cose') : SIGNING_NAME.test(text) ? classifyJwtConstant(text) ?? { family: XML_SIGNATURE.exec(text)?.[1] === 'ecdsa' ? 'ECDSA' as const : 'RSA' as const, purpose: 'signature' as const } : null;
-      if (!found || this.sources.has(file.path + ':' + call.line) || isSeen(call, found)) continue;
+      const found = isAlgorithm && COSE_NUMBER.test(text) ? classifyName(text, 'cose') : SIGNING_NAME.test(text) ? classifyJwtConstant(text.replaceAll('-', '_')) ?? { family: XML_SIGNATURE.exec(text)?.[1] === 'ecdsa' ? 'ECDSA' as const : 'RSA' as const, purpose: 'signature' as const } : null;
+      if (!found || this.sources.has(file.path + ':' + call.line)) continue;
+      if (isSeen(call, found)) {
+        this.sources.add(at.file + ':' + at.line);
+        continue;
+      }
       if (call.within !== undefined && this.detections.has([file.path, call.within, found.family, found.purpose].join('|'))) continue;
       this.report(file, call.line, found, text, 'setting ' + call.path[1], 'medium', at.file !== file.path || at.line !== call.line ? at : null);
     }
+  }
+
+  /** Leaves out names that only come from another setting, as in '{ Alg: config.Alg }'. The other setting is reported itself. */
+  private withoutCopies(expr: Expr, context: Context): Expr | null {
+    if (expr.k !== 'alt') return this.isGoCopy(expr, context, 0) ? null : expr;
+    const options = expr.options.filter((option) => !this.isGoCopy(option, context, 0));
+    return options.length > 0 ? { ...expr, options } : null;
+  }
+
+  private isGoCopy(expr: Expr, context: Context, depth: number): boolean {
+    if (depth > MAX_DEPTH || ++this.steps > MAX_STEPS) return false;
+    if (expr.k === 'prop') return this.isGoCopy(expr.of, context, depth + 1);
+    if (expr.k === 'alt') return expr.options.length > 0 && expr.options.every((option) => this.isGoCopy(option, context, depth + 1));
+    if (expr.k === 'call') return !expr.created && /alg/i.test(expr.path.at(-1) ?? '') && this.goApis(expr.path, context, depth + 1).some((api) => this.methods.has(api));
+    if (expr.k !== 'ref') return false;
+    const [head = '', member = ''] = expr.path;
+    const name = expr.path.at(-1) ?? '';
+    if (expr.path.length === 2 && isGoPackage(head, context.file)) {
+      const values = this.goFields(head, member, context.file).flatMap(({ variable }) => variable.values);
+      // A constant is a name for one algorithm. A list is a setting.
+      return /alg/i.test(name) && values.length > 0 && values.every(({ expr: value }) => value.k !== 'str');
+    }
+    if (/alg/i.test(name)) return true;
+    const local = expr.path.length === 1 ? this.findVariable(context, name)?.variable.values : undefined;
+    return local !== undefined && local.length > 0 && local.every((value) => this.isGoCopy(value.expr, context, depth + 1));
   }
 
   /** A setting such as { algorithm: 'RS256' } in a file that uses a JWT library or a cloud service. */
@@ -778,6 +816,7 @@ class Project {
       case 'alt':
         return join(expr.options.map((option) => this.expand(option, context, depth + 1)));
       case 'ref': {
+        if (this.isGoConstant(expr.path, context)) return { items: [{ expr, context }], params: [] };
         const path = expr.path.length === 1 && expr.path[0]?.startsWith('./') ? [...expr.path, 'default'] : this.withDefaultName(expr.path).filter((part) => part !== 'this');
         const name = path.at(-1) ?? '';
         if (path.length < 2) {
@@ -812,7 +851,7 @@ class Project {
         return join([...(params.length > 0 ? [{ items: [], params: params.map((param) => ({ ...param, prop: param.prop ? param.prop + '.' + expr.name : expr.name })) }] : []), ...parts]);
       }
       case 'call': {
-        if (expr.created) return { items: [{ expr, context }], params: [] };
+        if (expr.created || this.isGoName(expr.path, context, depth)) return { items: [{ expr, context }], params: [] };
         // A function of this file or class that returns the options.
         const path = this.withDefaultName(expr.path.filter((part) => part !== 'this'));
         const name = path.at(-1) ?? '';
@@ -898,6 +937,13 @@ class Project {
       const arg = rule && call.args[rule.arg];
       if (rule && arg) {
         this.checkName(file, call, arg, rule.kind, api, 'high');
+        return;
+      }
+      const signer = GO_SIGNERS.find((item) => item.api.test(plain));
+      const chosen = signer && call.args[0];
+      if (chosen) {
+        const { values, constant } = this.resolve(propertyOf(chosen, signer.prop), context, 0);
+        if (values.length === 0 && !constant) this.unresolved.set(file.path + ':' + call.line, place);
         return;
       }
       if (GO_UNKNOWN.test(plain)) this.unresolved.set(file.path + ':' + call.line, place);
@@ -1037,15 +1083,28 @@ class Project {
 
   private resolveGoField(expr: Expr, path: string[], context: Context, depth: number): Resolved {
     const [head = ''] = path;
+    if (this.isGoConstant(path, context)) return { values: [], params: [], constant: true };
     const owners = path.length === 2 && isGoPackage(head, context.file) ? [head] : this.goTypes(path.slice(0, -1), context, depth + 1).flatMap((type) => this.lineage(type));
     const found = merge([...new Set(owners)].flatMap((cls) => this.goFields(cls, path.at(-1) ?? '', context.file)).map((field) => this.resolveVariable(field, depth)));
-    return found.values.length + found.params.length > 0 ? found : this.resolveProperty(expr, context, depth);
+    return found.constant || found.values.length + found.params.length > 0 ? found : this.resolveProperty(expr, context, depth);
+  }
+
+  /** True for a constant such as jose.RS256. */
+  private isGoConstant(path: string[], { file }: Context): boolean {
+    return file.platform === 'go' && path.length === 2 && file.imports.includes(path[0] ?? '') && isGoCryptoConstant(path.join('.'));
+  }
+
+  /** True for a call such as jose.SignatureAlgorithm(name), which is checked itself. */
+  private isGoName(path: string[], context: Context, depth: number): boolean {
+    return context.file.platform === 'go' && this.goApis(path, context, depth + 1).map(splitApi).some(({ pkg, name }) => GO_NAMED.some((rule) => rule.api.test(pkg + '.' + name)));
   }
 
   private resolveGoCall(path: string[], context: Context, depth: number): Resolved {
+    if (this.isGoName(path, context, depth)) return { values: [], params: [], constant: true };
     const results = this.goApis(path, context, depth + 1).flatMap((api) => this.methods.get(api) ?? []).flatMap(({ file, method }) => method.results.map((result) => this.resolve(result, { file, cls: method.cls, method }, depth + 1)));
     // A parameter of the helper is not a parameter of its caller.
-    return { values: merge(results).values, params: [] };
+    const { values, constant } = merge(results);
+    return { values, params: [], ...(constant ? { constant } : {}) };
   }
 
   private findStaticImport(file: SourceFile, name: string): { variable: Variable; context: Context } | null {
@@ -1077,6 +1136,9 @@ const isReached = (start: Wrapper, inTests: boolean): boolean => chainOf(start).
 
 /** True for a call that a rule knows, whatever the project has under the same name. */
 const isLibraryName = (api: string): boolean => SCRIPT_UNKNOWN.test(api) || SCRIPT_FIXED.some(([pattern]) => pattern.test(api)) || SCRIPT_NAMED.some((rule) => rule.api.test(api));
+
+/** True for 'const SigningAlgRS256 = "RS256"', which only gives a name to an algorithm. */
+const isGoDefinition = (file: SourceFile, call: Call): boolean => file.platform === 'go' && !call.method && call.path.length === 2 && call.args[0]?.k === 'str';
 
 /** A setting such as 'algorithms: [' with one name on each line becomes one setting for each line. */
 function linesOf(call: Call): ListItem[] {
@@ -1129,5 +1191,5 @@ function merge(results: Resolved[]): Resolved {
   for (const param of results.flatMap((r) => r.params)) {
     if (params.length < MAX_VALUES && !params.some(({ method, index, prop }) => method === param.method && index === param.index && prop === param.prop)) params.push(param);
   }
-  return { values: [...values.values()].slice(0, MAX_VALUES), params, open: results.some((r) => r.open) };
+  return { values: [...values.values()].slice(0, MAX_VALUES), params, open: results.some((r) => r.open), constant: results.some((r) => r.constant) };
 }

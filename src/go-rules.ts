@@ -76,6 +76,11 @@ const FIXED: Record<string, Row[]> = {
   'golang.org/x/crypto/nacl/sign': [[/^(GenerateKey|Sign|Open)$/, 'EdDSA', 'signature']],
   'golang.org/x/crypto/ssh': [[/^ParseDSAPrivateKey$/, 'DSA', 'signature']],
   'golang.org/x/crypto/openpgp': OPENPGP,
+  // Keys of Google service accounts and of the Oracle cloud are RSA keys.
+  'golang.org/x/oauth2/google': [[/^(JWTConfigFromJSON|JWTAccessTokenSourceFromJSON|JWTAccessTokenSourceWithScope)$/, 'RSA', 'signature']],
+  'github.com/oracle/oci-go-sdk/common': [[/^PrivateKeyFromBytes(WithPassword)?$/, 'RSA', 'signature']],
+  // Passkeys. Without a list of its own, the library asks for ES256 and RS256 too.
+  'github.com/go-webauthn/webauthn/webauthn': [[/^New$/, 'Classical', 'signature']],
   'github.com/golang-jwt/jwt': JWT,
   'github.com/dgrijalva/jwt-go': JWT,
 
@@ -106,6 +111,7 @@ const CREATED: Record<string, Row[]> = {
   'crypto/rsa': [[/^(PrivateKey|PublicKey)$/, 'RSA', 'unknown']],
   'crypto/ecdsa': [[/^(PrivateKey|PublicKey)$/, 'ECDSA', 'signature']],
   'crypto/dsa': [[/^(PrivateKey|PublicKey)$/, 'DSA', 'signature']],
+  'golang.org/x/oauth2/jwt': [[/^Config$/, 'RSA', 'signature']],
   // Account keys and certificates of ACME servers such as Let's Encrypt.
   'golang.org/x/crypto/acme': [[/^Client$/, 'Classical', 'signature']],
   'golang.org/x/crypto/acme/autocert': [[/^Manager$/, 'Classical', 'signature']],
@@ -167,7 +173,9 @@ const CONSTANTS: Record<string, Row[]> = {
   ],
 };
 
-const JOSE = ['github.com/go-jose/go-jose', 'github.com/square/go-jose', 'gopkg.in/square/go-jose', 'gopkg.in/go-jose/go-jose'];
+/** go-jose, and copies of it that call themselves 'jose'. */
+const JOSE = /\/(go-)?jose$/;
+const WEBAUTHN = 'github.com/go-webauthn/webauthn/protocol/webauthncose';
 const JWA = 'github.com/lestrrat-go/jwx/jwa';
 const KMSPB = ['cloud.google.com/go/kms/apiv1/kmspb', 'google.golang.org/genproto/googleapis/cloud/kms/v1'];
 const AZKEYS = 'github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys';
@@ -203,7 +211,8 @@ export function goCreated(type: string): Known | null {
 export function goConstant(api: string): Known | null {
   const { pkg, name } = splitApi(api);
   if (POST_QUANTUM_NAME.test(name)) return null;
-  if (JOSE.includes(pkg) || pkg === JWA) return /^X(25519|448)$/.test(name) ? { family: 'XDH', purpose: 'key-exchange' } : classifyJwtConstant(name.replace(/^EdDSAEd/, 'Ed'));
+  if (pkg === WEBAUTHN) return /^Alg/.test(name) ? classifyJwtConstant(name.replace(/^Alg(ESP(?=\d)|RS1$)?/, (_, start: string | undefined) => (start === 'ESP' ? 'ES' : start === 'RS1' ? 'RSA_SHA1' : ''))) : null;
+  if (JOSE.test(pkg) || pkg === JWA) return /^X(25519|448)$/.test(name) ? { family: 'XDH', purpose: 'key-exchange' } : classifyJwtConstant(name.replace(/^EdDSAEd/, 'Ed'));
   if (pkg === KMS_1 || pkg === KMS_2) {
     const found = row(KMS, name);
     return found && { ...found, service: 'AWS KMS' };
@@ -216,7 +225,7 @@ export function goConstant(api: string): Known | null {
 /** True for a constant that these rules can read, also when it is not quantum-vulnerable, such as HS256. */
 export const isGoCryptoConstant = (api: string): boolean => {
   const { pkg } = splitApi(api);
-  return JOSE.includes(pkg) || pkg === JWA || pkg === KMS_1 || pkg === KMS_2 || pkg === AZKEYS || KMSPB.includes(pkg) || /(golang-jwt\/jwt|jwt-go)$/.test(pkg);
+  return JOSE.test(pkg) || pkg === WEBAUTHN || pkg === JWA || pkg === KMS_1 || pkg === KMS_2 || pkg === AZKEYS || KMSPB.includes(pkg) || /(golang-jwt\/jwt|jwt-go)$/.test(pkg);
 };
 
 export interface GoName {
@@ -230,9 +239,15 @@ export const GO_NAMED: GoName[] = [
   { api: /^github\.com\/cloudflare\/circl\/kem\/schemes\.ByName$/, arg: 0, kind: 'kem' },
   { api: /^github\.com\/cloudflare\/circl\/sign\/schemes\.ByName$/, arg: 0, kind: 'signature' },
   { api: /\/(golang-jwt\/jwt|jwt-go)\.(GetSigningMethod|WithValidMethods)$/, arg: 0, kind: 'jwt' },
-  { api: /\/go-jose\.(SignatureAlgorithm|KeyAlgorithm)$/, arg: 0, kind: 'jwt' },
+  { api: /\/(go-)?jose\.(SignatureAlgorithm|KeyAlgorithm)$/, arg: 0, kind: 'jwt' },
   { api: /\/jwx\/jwa\.(SignatureAlgorithm|KeyEncryptionAlgorithm|LookupSignatureAlgorithm|LookupKeyEncryptionAlgorithm|KeyAlgorithmFrom)$/, arg: 0, kind: 'jwt' },
   { api: /^github\.com\/aws\/aws-sdk-go-v2\/service\/kms\/types\.(KeySpec|CustomerMasterKeySpec|DataKeyPairSpec|WrappingKeySpec|SigningAlgorithmSpec|EncryptionAlgorithmSpec|AlgorithmSpec|KeyAgreementAlgorithmSpec)$/, arg: 0, kind: 'kms' },
+];
+
+/** Calls that receive the algorithm as a constant or inside a key. A constant is reported where it is written, so only an unknown one is listed. */
+export const GO_SIGNERS: { api: RegExp; prop?: string }[] = [
+  { api: /\/(go-)?jose\.NewSigner$/, prop: 'Algorithm' },
+  { api: /\/(golang-jwt\/jwt|jwt-go)\.(New|NewWithClaims)$/ },
 ];
 
 /** Fields that take a name as text, in the request types of cloud services and in the settings of SSH. */
@@ -261,13 +276,14 @@ export const GO_KEY_ARGUMENTS: { api: RegExp; arg: number; purpose: Purpose; qui
   { api: /^crypto\/x509\.CreateRevocationList$/, arg: 3, purpose: 'signature' },
   { api: /^crypto\/x509\.Certificate\.CreateCRL$/, arg: 1, purpose: 'signature' },
   { api: /^crypto\/x509\.(MarshalPKCS8PrivateKey|MarshalPKIXPublicKey)$/, arg: 0, purpose: 'unknown', quiet: true },
+  { api: /^golang\.org\/x\/crypto\/ocsp\.CreateResponse$/, arg: 3, purpose: 'signature' },
   { api: /^crypto\.SignMessage$/, arg: 0, purpose: 'signature' },
   { api: /^golang\.org\/x\/crypto\/ssh\.NewSignerFromKey$/, arg: 0, purpose: 'signature' },
   { api: /^golang\.org\/x\/crypto\/ssh\.NewPublicKey$/, arg: 0, purpose: 'unknown', quiet: true },
 ];
 
 /** The key or the data decides. All of these can also be ML-DSA in current versions, or no public-key crypto at all. */
-export const GO_UNKNOWN = /^(crypto\/hpke\.NewKEM|github\.com\/(tink-crypto\/tink-go|google\/tink\/go)\/((signature|jwt)\.New(Signer|Verifier)|hybrid\.NewHybrid(En|De)crypt)(WithConfig)?|crypto\.(Signer|MessageSigner)\.(Sign|SignMessage)|crypto\.Decrypter\.Decrypt|crypto\/x509\.(Parse(PKCS8PrivateKey|PKIXPublicKey|Certificates?|CertificateRequest|RevocationList)|Certificate\.(Verify|CheckSignature|CheckSignatureFrom)|(CertificateRequest|RevocationList)\.CheckSignature(From)?)|golang\.org\/x\/crypto\/ssh\.(Parse(Raw)?PrivateKey(WithPassphrase)?|ParseAuthorizedKey|ParsePublicKey|ParseKnownHosts)|(golang\.org\/x\/crypto|github\.com\/ProtonMail\/go-crypto)\/openpgp\.ReadMessage|github\.com\/ProtonMail\/go-crypto\/openpgp\.(NewEntity|Read(Entity|KeyRing|ArmoredKeyRing)|Sign|(Armored)?DetachSign(Text)?|(Check(Armored)?|Verify)DetachedSignature(AndHash)?|Encrypt(Text)?(Split)?))$/;
+export const GO_UNKNOWN = /^(crypto\/hpke\.NewKEM|github\.com\/(tink-crypto\/tink-go|google\/tink\/go)\/((signature|jwt)\.New(Signer|Verifier)|hybrid\.NewHybrid(En|De)crypt)(WithConfig)?|crypto\.(Signer|MessageSigner)\.(Sign|SignMessage)|crypto\.Decrypter\.Decrypt|crypto\/x509\.(Parse(PKCS8PrivateKey|PKIXPublicKey|Certificates?|CertificateRequest|RevocationList)|Certificate\.(Verify|CheckSignature|CheckSignatureFrom)|(CertificateRequest|RevocationList)\.CheckSignature(From)?)|golang\.org\/x\/crypto\/ocsp\.ParseResponse(ForCert)?|golang\.org\/x\/crypto\/ssh\.(Parse(Raw)?PrivateKey(WithPassphrase)?|ParseAuthorizedKey|ParsePublicKey|ParseKnownHosts)|(golang\.org\/x\/crypto|github\.com\/ProtonMail\/go-crypto)\/openpgp\.ReadMessage|github\.com\/ProtonMail\/go-crypto\/openpgp\.(NewEntity|Read(Entity|KeyRing|ArmoredKeyRing)|Sign|(Armored)?DetachSign(Text)?|(Check(Armored)?|Verify)DetachedSignature(AndHash)?|Encrypt(Text)?(Split)?))$/;
 
 const list = (types: Record<string, string>, prefix = ''): [string, string][] => Object.entries(types).map(([name, type]) => [prefix + name, type]);
 const ED = (pkg: string): [string, string][] => list({ GenerateKey: pkg + '.PublicKey,' + pkg + '.PrivateKey', NewKeyFromSeed: pkg + '.PrivateKey', 'PrivateKey.Public': pkg + '.PublicKey' }, pkg + '.');
@@ -281,6 +297,8 @@ export const GO_TYPES = new Map<string, string>([
   ...list({ GenerateKey: 'crypto/mldsa.PrivateKey', NewPrivateKey: 'crypto/mldsa.PrivateKey', NewPublicKey: 'crypto/mldsa.PublicKey', 'PrivateKey.Public': 'crypto/mldsa.PublicKey', 'PrivateKey.PublicKey': 'crypto/mldsa.PublicKey' }, 'crypto/mldsa.'),
   ...ED('crypto/ed25519'), ...ED('golang.org/x/crypto/ed25519'), ...ED('github.com/cloudflare/circl/sign/ed25519'), ...ED('github.com/cloudflare/circl/sign/ed448'),
   ...list({ ParsePKCS1PrivateKey: 'crypto/rsa.PrivateKey', ParsePKCS1PublicKey: 'crypto/rsa.PublicKey', ParseECPrivateKey: 'crypto/ecdsa.PrivateKey', ParseCertificate: 'crypto/x509.Certificate', ParseCertificates: 'crypto/x509.Certificate', ParseCertificateRequest: 'crypto/x509.CertificateRequest', ParseRevocationList: 'crypto/x509.RevocationList' }, 'crypto/x509.'),
+  ...list({ Dial: 'crypto/tls.Conn', DialWithDialer: 'crypto/tls.Conn', 'Conn.ConnectionState': 'crypto/tls.ConnectionState', 'ConnectionState.PeerCertificates': 'crypto/x509.Certificate' }, 'crypto/tls.'),
+  ['net/http.Request.TLS', 'crypto/tls.ConnectionState'],
   ...['github.com/golang-jwt/jwt', 'github.com/dgrijalva/jwt-go'].flatMap((pkg) => list({ ParseRSAPrivateKeyFromPEM: 'crypto/rsa.PrivateKey', ParseRSAPublicKeyFromPEM: 'crypto/rsa.PublicKey', ParseECPrivateKeyFromPEM: 'crypto/ecdsa.PrivateKey', ParseECPublicKeyFromPEM: 'crypto/ecdsa.PublicKey' }, pkg + '.')),
   ...PGP('golang.org/x/crypto/openpgp'), ...PGP('github.com/ProtonMail/go-crypto/openpgp'),
   ...['github.com/decred/dcrd/dcrec/secp256k1/ecdsa', 'github.com/btcsuite/btcd/btcec/ecdsa', 'github.com/btcsuite/btcd/btcec/schnorr'].flatMap((pkg) => list({ Sign: pkg + '.Signature', ParseSignature: pkg + '.Signature', ParseDERSignature: pkg + '.Signature', NewSignature: pkg + '.Signature' }, pkg + '.')),

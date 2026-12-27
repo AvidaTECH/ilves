@@ -512,7 +512,7 @@ test('Go', async () => {
   assert.ok(expected.length > 50);
   assert.deepEqual((await found(files)).sort(), expected.sort());
   const { unresolved, filesWithSyntaxErrors } = await scan(project(files));
-  assert.deepEqual(unresolved.map((call) => call.api), ['crypto/hpke.NewKEM', 'golang.org/x/crypto/ssh.ParsePrivateKey', 'crypto/x509.ParsePKCS8PrivateKey', 'crypto.Signer.Sign', 'crypto/x509.CreateCertificate']);
+  assert.deepEqual(unresolved.map((call) => call.api), ['github.com/go-jose/go-jose.NewSigner', 'golang.org/x/crypto/ocsp.ParseResponse', 'crypto/x509.Certificate.Verify', 'crypto/hpke.NewKEM', 'golang.org/x/crypto/ssh.ParsePrivateKey', 'crypto/x509.ParsePKCS8PrivateKey', 'crypto.Signer.Sign', 'crypto/x509.CreateCertificate']);
   assert.deepEqual(filesWithSyntaxErrors, []);
 });
 
