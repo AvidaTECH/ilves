@@ -4,7 +4,7 @@ import { isTestPath } from './files.ts';
 import { classifyGoCall, classifyOther, classifyOtherConstant, NAMED_BY_MEMBER, OTHER_CONSTANTS, OTHER_CONSTRUCTORS, OTHER_KINDS, OTHER_NAMED_APIS, OTHER_PACKAGES, OTHER_RETURNED_KIND, OTHER_STATIC, type OtherAlgorithm } from './inventory.ts';
 import { POST_QUANTUM_NAME, type Call, type EnumConstant, type Expr, type Method, type Param, type Ref, type SourceFile, type Variable } from './model.ts';
 import { classifyJwtConstant, CLOUD_CONSTANTS, CONSTRUCTORS, CURVE_KEYS, GOOGLE_PACKAGES, GOOGLE_SETTER, JWT_CONSTANTS, KEY_METHODS, KMS_PACKAGES, KMS_SETTER, KNOWN_CONSTANTS, NAMED_APIS, PADDING_ARGUMENTS, RETURNED_KIND, STATIC_CALLS, type FixedApi } from './rules.ts';
-import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_OBJECTS, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
+import { AZURE_CREATE, AZURE_PACKAGES, CLEAR_NAME, COSE_NUMBER, NODE_CRYPTO, OPENID_ISSUER, OWN_CRYPTO, SCRIPT_CLOUD, SCRIPT_FIXED, SCRIPT_MEMBERS, SCRIPT_METHODS, SCRIPT_NAMED, SCRIPT_OBJECTS, SCRIPT_PRESENT, SCRIPT_PROPERTIES, SCRIPT_SIGNERS, SCRIPT_UNKNOWN, SIGNING_NAME, WEB_CRYPTO, XML_SIGNATURE } from './script-rules.ts';
 
 export type Confidence = 'high' | 'medium';
 
@@ -74,6 +74,8 @@ interface Wrapper {
   reached?: boolean;
   /** The same, but only in test code. That says nothing about the product. */
   reachedInTests?: boolean;
+  /** A JavaScript call of this helper gives a name that is only known at run time. */
+  open?: boolean;
   /** Helpers around this one that pass the name on. */
   outer?: Wrapper[];
 }
@@ -213,7 +215,7 @@ class Project {
       this.guard(file, () => this.checkConstants(file));
     }
     for (let wrapper = this.queue.shift(); wrapper; wrapper = this.queue.shift()) this.checkWrapperCalls(wrapper);
-    for (const { place, wrapper } of this.passedIn) if (!isReached(wrapper, isTestPath(place.file))) this.unresolved.set(place.file + ':' + place.line, place);
+    for (const { place, wrapper } of this.passedIn) if (isOpen(wrapper) || !isReached(wrapper, isTestPath(place.file))) this.unresolved.set(place.file + ':' + place.line, place);
     // Settings come last, because a call that receives them may already be reported.
     for (const file of this.files) if (file.platform === 'node') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkProperty(file, item));
     for (const file of this.files) if (file.platform === 'node' || file.platform === 'go') for (const call of file.calls) if (call.path[0] === '{}') for (const item of linesOf(call)) this.guard(file, () => this.checkSetting(file, item));
@@ -360,6 +362,12 @@ class Project {
     const known = object && SCRIPT_OBJECTS.find((rule) => rule.made.test(object) && rule.member.test(member));
     if (known) {
       this.report(file, call.line, known, known.family, object + ' ' + member, 'high', null);
+      return;
+    }
+    if (object && member === 'Client' && OPENID_ISSUER.test(object)) {
+      const [settings] = call.args;
+      const named = settings?.k === 'object' && settings.props.some((prop) => prop.name === 'id_token_signed_response_alg');
+      if (!named) this.unresolved.set(file.path + ':' + call.line, { file: file.path, line: call.line, api: 'openid-client Client' });
       return;
     }
     const uses = SCRIPT_MEMBERS.find((known) => known.member.test(member) && this.isFrom(file, [], known.packages ?? []));
@@ -581,7 +589,9 @@ class Project {
     }
     if (resolved.values.length === 0 && (resolved.params.length === 0 || resolved.open) && !guessed && !(optional && resolved.absent)) {
       const list = kind !== 'jwt' && OTHER_KINDS.has(kind) ? this.otherUnresolved : this.unresolved;
-      list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
+      // A JavaScript helper can have many callers, far from any crypto. The crypto call inside it is listed once instead.
+      if (through && file.platform === 'node' && list === this.unresolved) through.open ||= !isTestPath(file.path);
+      else list.set(file.path + ':' + call.line, { file: file.path, line: call.line, api });
       if (through) through[reached] = true;
     }
   }
@@ -1054,15 +1064,16 @@ class Project {
 const isImported = (file: SourceFile, head: string): boolean => file.imports.includes(head) || file.imports.some((name) => name.startsWith(head + '.'));
 const isGoPackage = (name: string, file: SourceFile): boolean => name === file.namespace || file.imports.includes(name);
 
-/** True when the name is known in a call of this helper, or of a helper around it. */
-function isReached(start: Wrapper, inTests: boolean): boolean {
+/** This helper and all helpers around it that pass the name on. */
+function chainOf(start: Wrapper): Wrapper[] {
   const seen = new Set([start]);
-  for (const wrapper of seen) {
-    if (wrapper.reached || (inTests && wrapper.reachedInTests)) return true;
-    for (const outer of wrapper.outer ?? []) seen.add(outer);
-  }
-  return false;
+  for (const wrapper of seen) for (const outer of wrapper.outer ?? []) seen.add(outer);
+  return [...seen];
 }
+
+const isOpen = (start: Wrapper): boolean => chainOf(start).some((wrapper) => wrapper.open);
+/** True when the name is known in a call of this helper, or of a helper around it. */
+const isReached = (start: Wrapper, inTests: boolean): boolean => chainOf(start).some((wrapper) => wrapper.reached || (inTests && wrapper.reachedInTests));
 
 /** True for a call that a rule knows, whatever the project has under the same name. */
 const isLibraryName = (api: string): boolean => SCRIPT_UNKNOWN.test(api) || SCRIPT_FIXED.some(([pattern]) => pattern.test(api)) || SCRIPT_NAMED.some((rule) => rule.api.test(api));
