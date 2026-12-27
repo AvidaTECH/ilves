@@ -10,10 +10,13 @@
 | [Independent Go test](#independent-go-test), quantum-vulnerable crypto | **14/20** | 16/20 |
 | [Independent Go test](#independent-go-test), all crypto | **44/70** | 63/70 |
 | [JavaScript and TypeScript](#javascript-and-typescript), third round | **17/111** | 61/111 |
+| [Go on real projects](#go-javascript-and-typescript-on-real-projects) | **45/126** | 61/126 |
+| [JavaScript and TypeScript on real projects](#go-javascript-and-typescript-on-real-projects) | **16/19** | 16/19 |
 
 - **First run:** Ilves had never seen this code or its answers. Use these numbers to judge how it will do on your code.
 - **Now:** a new run on 26 December 2026 with commit `918019c`, which is newer than version 0.3.2. We had seen the answers when we made the changes, so these numbers only show what was fixed.
 - The JavaScript and Go numbers come from later runs on the same day, with the fixes described below.
+- The last two rows are from 27 December 2026.
 - The independent tests had no false alarms in any run.
 
 Details of each test:
@@ -24,6 +27,7 @@ Details of each test:
 - [Kotlin](#kotlin), Ilves only
 - [Nimbus JOSE classes](#nimbus-jose-classes), Ilves only
 - [JavaScript and TypeScript](#javascript-and-typescript), with three other tools
+- [Go, JavaScript and TypeScript on real projects](#go-javascript-and-typescript-on-real-projects), with the same three tools
 
 ## Independent Java test
 
@@ -77,7 +81,7 @@ The Go part of the same benchmark, [groundtruth-pqc](https://github.com/staraysi
 | Semgrep | 1/20 | 0 | 6/70 | 16% |
 
 - **The first view is our own cut**, as in the Java test. All crypto was counted with `--all-crypto`.
-- **It is small.** Short programs are easier to read than real projects. Go has not had a blind test on real projects yet.
+- **It is small.** Short programs are easier to read than real projects. A test on [real projects](#go-javascript-and-typescript-on-real-projects) came later.
 
 **After the first run** we added SSH settings written as text, Google Tink, more of CIRCL, and imports without a package name. The result is now 16 of 20 and 63 of 70, still with no false alarms. We had seen the answers, so this only shows what was fixed. On three real projects (dex, certificates and sops) the change added no finding and lost none.
 
@@ -188,6 +192,34 @@ All 18 misses were in one repo, and none was about Nimbus:
 - The parser does not know Kotlin's context parameters and lost the code around them.
 
 Both are fixed. Ilves now finds all 156, but that is no longer a fair test. The other repos on this page were scanned again after the folder fix, and their results did not change.
+
+## Go, JavaScript and TypeScript on real projects
+
+**On code it had not seen, Ilves found 45 of 126 places in Go and 16 of 19 in JavaScript and TypeScript.** It misses more than half in Go. The JavaScript part is small.
+
+Run on 27 December 2026 with commit `736ee41`. A separate AI agent read the code and made the answer list. It was told not to look at Ilves or any other scanner. The list and the scoring rule were frozen before any scanner ran. We chose the projects. A place counts when a tool reports the same lines and a fitting algorithm. The other tools ran with their default settings.
+
+| Scanner | Go | JavaScript, TypeScript |
+|---|---|---|
+| **Ilves, first run** | **45/126** | **16/19** |
+| qScan 0.12.0 | 32/126 | 12/19 |
+| Quantum Scan 0.7.0 | 27/126 | 12/19 |
+| PQSwitch 1.0.10 | 3/126 | 0/19 |
+
+| Repo | Commit | First run | After fixes |
+|---|---|---|---|
+| authelia/authelia (Go) | `f55c051` | 25/92 | 39/92 |
+| go-acme/lego (Go) | `3ab0acc` | 20/34 | 22/34 |
+| TryGhost/Ghost (JavaScript, TypeScript) | `edc75e0` | 14/16 | 14/16 |
+| ether/etherpad (TypeScript) | `2665de6` | 2/3 | 2/3 |
+
+- **What was counted:** operations such as signing or making a key, and settings that name an algorithm, outside test code.
+- **Reading a key or certificate** is counted apart. In Go, qScan reported 29 of 37 of these places and Ilves 8. Ilves listed 22 more as not checked. In JavaScript, Ilves reported 4 of 8 and qScan 2.
+- **Not checked:** in Go, the first run listed 8 of the 81 missed places. It said nothing about the other 73.
+- **What it missed:** algorithm lists made of named constants, passkey settings, and signing libraries where the algorithm is only known when the program runs.
+- **Too many lines:** the first run reported 57 lines that are not on the list. Most of them repeat one setting that is copied through the code, or are in a folder that the list left out. A few are wrong, such as a table of curves that is only used to compare.
+- **After the fixes**, Ilves lists 14 more places in Go as not checked. We had seen the answers, so the second column is not a fair result.
+- **A list counts once for each family.** For a list with RS256, RS384 and RS512, Ilves reports one line, but the answer list has three. So some of the places that are still missed are on purpose.
 
 ## JavaScript and TypeScript
 

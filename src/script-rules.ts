@@ -138,8 +138,8 @@ export const SCRIPT_UNKNOWN = /^(openpgp\.(encrypt|decrypt)|xml-crypto\.SignedXm
 
 /** Signature names of the W3C, as in 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256'. */
 export const XML_SIGNATURE = /^http:\/\/www\.w3\.org\/\d{4}\/.*#(rsa|ecdsa)-/;
-/** Names that mean signing with a public-key algorithm wherever they are written. */
-export const SIGNING_NAME = /^([RP]S(256|384|512)|ES(256K?|384|512)|EdDSA|RSA-SHA(1|256|384|512)|http:\/\/www\.w3\.org\/\d{4}\/.*#(rsa|ecdsa)-\S+)$/;
+/** Names that mean a public-key algorithm wherever they are written. */
+export const SIGNING_NAME = /^([RP]S(256|384|512)|ES(256K?|384|512)|EdDSA|RSA1_5|RSA-OAEP(-(256|384|512))?|ECDH-ES(\+A(128|192|256)KW)?|RSA-SHA(1|256|384|512)|http:\/\/www\.w3\.org\/\d{4}\/.*#(rsa|ecdsa)-\S+)$/;
 
 export interface ScriptName {
   api: RegExp;

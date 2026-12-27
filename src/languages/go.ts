@@ -307,6 +307,7 @@ export function readGo(root: Node, path: string, folder: string): SourceFile {
         break;
       }
       if (!local) addValue(top, left.text, '', value, scope.method);
+      addSetting(left.text, value, lineOf(left), scope);
     } else if (left.type === 'selector_expression') {
       const operand = field(left, 'operand');
       const name = operand?.type === 'identifier' ? lookup(operand.text, scope.block) : null;
@@ -441,7 +442,12 @@ export function readGo(root: Node, path: string, folder: string): SourceFile {
       }
       case 'return_statement': {
         const values = itemsOf(named(node)[0] ?? null);
-        if (values[0]) scope.method?.results.push(toExpr(values[0], scope.block));
+        const result = values[0] && scope.method ? toExpr(values[0], scope.block) : null;
+        if (result && values[0]) {
+          scope.method?.results.push(result);
+          // A function such as supportedAlgs() chooses the algorithms that it returns.
+          addSetting(scope.method?.name ?? '', result, lineOf(values[0]), scope);
+        }
         break;
       }
       case 'binary_expression': {
