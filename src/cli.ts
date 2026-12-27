@@ -8,6 +8,7 @@ import { clone, isRepositoryUrl } from './clone.ts';
 import { SEVERITIES, toFinding, type Severity } from './findings.ts';
 import { toCodeQuality } from './gitlab.ts';
 import { gradeOf, notFullyRead } from './grade.ts';
+import { toHtml } from './html.ts';
 import { writeReport } from './output.ts';
 import { projectName, toMetrics } from './metrics.ts';
 import { readRecipe, recipeNames } from './recipes.ts';
@@ -20,6 +21,7 @@ const HELP = `Usage: ilves scan <folder or https URL> [options]
 Finds quantum-vulnerable cryptography in Java, Kotlin, C#, JavaScript, TypeScript and Go code.
 
 Options:
+  --html <file>          Write one page to read in a browser or save as PDF
   --json <file>          Write a JSON report
   --sarif <file>         Write a SARIF report for code scanning tools
   --code-quality <file>  Write a Code Quality report for GitLab merge requests
@@ -43,6 +45,7 @@ async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      html: { type: 'string' },
       json: { type: 'string' },
       sarif: { type: 'string' },
       'code-quality': { type: 'string' },
@@ -74,12 +77,15 @@ async function main(): Promise<number> {
   if (failOn !== undefined && !SEVERITIES.includes(failOn as Severity)) throw new Error('--fail-on must be high, medium or low.');
 
   const report = await scanTarget(target, values['all-crypto']);
+  const project = projectName(isRepositoryUrl(target) ? target : resolve(target));
+  if (values.html) await writeReport(values.html, toHtml(report, project, new Date(), readRecipe));
   if (values.json) await writeReport(values.json, toJson(report));
   if (values.sarif) await writeReport(values.sarif, toSarif(report));
   if (values['code-quality']) await writeReport(values['code-quality'], toCodeQuality(report));
   if (values.cbom) await writeReport(values.cbom, toCbom(report));
-  if (values.metrics) await writeReport(values.metrics, toMetrics(report, projectName(isRepositoryUrl(target) ? target : resolve(target))));
+  if (values.metrics) await writeReport(values.metrics, toMetrics(report, project));
   process.stdout.write(toText(report, values.all));
+  if (values.html) process.stdout.write('Report saved: ' + clean(values.html) + '\n');
 
   const limit = SEVERITIES.indexOf(failOn as Severity);
   if (report.findings.some((finding) => !finding.inTests && SEVERITIES.indexOf(finding.severity) <= limit)) return 1;

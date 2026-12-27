@@ -18,12 +18,15 @@ export interface Report {
 
 const SHOWN_PER_SEVERITY = 10;
 
+/** Control characters and invisible ones can hide or reorder text. */
+export const visible = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?');
+
 /**
  * File names and code come from the scanned project, so control and invisible characters are removed before printing.
  * GitHub Actions reads '::' and '##[' in the output as commands, so these are split.
  */
-export const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '?').replace(/:(?=:)/g, ': ').replace(/##\[/g, '## [');
-const plural = (count: number, word: string): string => count + ' ' + word + (count === 1 ? '' : 's');
+export const clean = (text: string): string => visible(text).replace(/:(?=:)/g, ': ').replace(/##\[/g, '## [');
+export const plural = (count: number, word: string): string => count + ' ' + word + (count === 1 ? '' : 's');
 const purposeText = ({ purpose, service }: Finding): string => (purpose === 'unknown' ? 'key with unclear purpose' : purpose.replace('-', ' ')) + (service ? ' in ' + service : '');
 
 export function toText(report: Report, showAll: boolean): string {
