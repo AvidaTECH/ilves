@@ -350,6 +350,9 @@ test('html: a page without scripts that shows text from the project only as text
   assert.match(page({ 'A.java': signature }), /Grade C.*needs a plan/s);
   assert.match(page({ 'a.txt': '' }), /No grade.*found no code/s);
 
+  const many = page({ 'A.java': 'import javax.crypto.*; class A { void m() throws Exception {\n' + 'Cipher.getInstance("RSA");\n'.repeat(1200) + '} }' });
+  assert.ok(many.includes('Not shown here: 200 more.') && many.includes('1200 findings'));
+
   const evil = '<script>alert(1)</script><img src=x onerror=alert(1)>"\'&' + String.fromCodePoint(0x202e);
   const { detections, ...rest } = await scan(project({ 'A.java': rsa }), true);
   const findings = detections.map(toFinding).map((finding) => ({ ...finding, file: evil + '/' + evil, algorithm: evil, source: { file: evil, line: 1 } }));

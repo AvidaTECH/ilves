@@ -1,4 +1,4 @@
-import type { Folder } from './folder.ts';
+import { listOf, type Folder } from './folder.ts';
 import { parseLink } from './github.ts';
 import { MAX_FILES, MAX_MEGABYTES, type Problem } from './project.ts';
 import type { Message, Source } from './scan-thread.ts';
@@ -69,7 +69,8 @@ function start(source: Source): void {
       bar.removeAttribute('value');
     } else if (data.kind === 'done') {
       stop();
-      showReport(data.html, name, 'Scanned in your browser. The result is not saved anywhere.');
+      const incomplete = 'folder' in source && Array.isArray(source.folder);
+      showReport(data.html, name, 'Scanned in your browser. The result is not saved anywhere.' + (incomplete ? ' Your browser may leave out files and folders that start with a dot, such as .github.' : ''));
     } else showProblem(data.kind === 'problem' ? data.problem : null, source);
   };
   worker.postMessage(source);
@@ -81,13 +82,13 @@ function showProblem(problem: Problem | null, source?: Source): void {
   stop();
   const own = 'Scan it on your own computer instead:';
   const name = source?.name.split('/').at(-1) ?? 'It';
-  const link = 'npx ilves scan ' + (source && 'repository' in source ? 'https://github.com/' + source.name : '.');
+  const link = 'npx ilves scan ' + (source && 'repository' in source ? 'https://github.com/' + source.name : 'my-project');
   const [title, why, help, command] = ((): [string, string, string, string] => {
     switch (problem?.kind) {
       case 'too-large':
-        return [name + ' is too large for the browser', (problem.files !== null && problem.files > MAX_FILES ? 'It has ' + count(problem.files) + ' of code. ' : '') + 'This page can scan up to ' + count(MAX_FILES) + ' and ' + MAX_MEGABYTES + ' MB of code.', (source && 'folder' in source ? 'Run this in the folder instead.' : 'Scan it on your own computer instead.') + ' Version 0.3.2 of the command line tool reads Java, Kotlin and C#. The other languages come with 0.4.0:', link];
+        return [name + ' is too large for the browser', (problem.files !== null && problem.files > MAX_FILES ? 'It has ' + count(problem.files) + ' of code. ' : '') + 'This page can scan up to ' + count(MAX_FILES) + ' and ' + MAX_MEGABYTES + ' MB of code.', (source && 'folder' in source ? 'Scan it with the command line instead, from outside the folder.' : 'Scan it on your own computer instead.') + ' Version 0.3.2 of the command line tool reads Java, Kotlin and C#. The other languages come with 0.4.0:', link];
       case 'not-found':
-        return ['Ilves cannot open this repository', 'The link may be wrong, or the repository is private.', 'This page never asks for a password or token. For private code, go back and choose the folder on your computer, or run this in it:', 'npx ilves scan .'];
+        return ['Ilves cannot open this repository', 'The link may be wrong, or the repository is private.', 'This page never asks for a password or token. For private code, go back and choose the folder on your computer, or run this from outside the folder:', 'npx ilves scan my-project'];
       case 'limit': {
         const time = problem.until === null ? 'later' : 'after ' + new Date(problem.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         return ['GitHub asks you to wait', 'GitHub allows only a few requests an hour without login. People in the same office can share this limit.', 'Try again ' + time + ', or scan on your own computer now:', link];
@@ -132,7 +133,7 @@ byId<HTMLInputElement>('folder').addEventListener('change', ({ currentTarget }) 
   const input = currentTarget as HTMLInputElement;
   const files = [...(input.files ?? [])];
   input.value = '';
-  if (files.length > 0) scanFolder(files[0]?.webkitRelativePath.split('/')[0] ?? '', files);
+  if (files.length > 0) scanFolder(files[0]?.webkitRelativePath.split('/')[0] ?? '', listOf(files));
 });
 byId('sample').addEventListener('click', () => {
   fetch('sample.html')

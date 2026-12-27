@@ -41,8 +41,8 @@ export function sourceLanguage(path: string): LanguageId | undefined {
 
 export const MAX_GO_MOD_BYTES = 64 * 1024;
 
-/** The name in a go.mod file. The file is only read as text. */
-export const goModuleName = (text: string): string | undefined => /^\s*module\s+["`]?([^\s"`]+)/m.exec(text)?.[1];
+/** The name in a go.mod file. The file is only read as text. The pattern stays on one line, because many empty lines would make it very slow. */
+export const goModuleName = (text: string): string | undefined => /^[^\S\r\n]*module[^\S\r\n]+["`]?([^\s"`]+)/m.exec(text)?.[1];
 
 /** The import path of the package that a file belongs to. */
 function goPackage(path: string, modules: Map<string, string>): string {

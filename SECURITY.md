@@ -32,9 +32,10 @@ The page at https://ilves.avidatech.eu runs the same scanner in your browser.
 
 - The browser reads a folder that you choose, or downloads the files of a public repository from GitHub. The code, the link and the result are not sent to Avida TECH.
 - A folder is only read, never changed or uploaded. Some browsers still ask if you want to upload it.
-- For a repository, GitHub sees the requests, as it does when you open the repository there.
+- For a repository, GitHub sees the requests, as it does when you open the repository there, and that they come from this page.
 - The page can connect only to its own address, `api.github.com` and `raw.githubusercontent.com`. The browser enforces this.
-- It never asks for a password or token. It has no cookies and no tracking, and the server keeps no access log.
+- Our server only sees that the page was opened and that a scan started, like any website. The requests do not show the languages or the findings.
+- It never asks for a password or token. It has no cookies and no tracking, and the server keeps no access log. If the server has a fault, its error log can contain the IP address of a request.
 - The result stays in the open page. It is gone when you close it, unless you save the report.
 
 ## Known limits

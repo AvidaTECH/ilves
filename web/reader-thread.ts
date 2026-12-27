@@ -1,14 +1,30 @@
 import { readEach } from '../src/batches.ts';
 import type { LanguageId } from '../src/model.ts';
-import { createReader, type Reader } from '../src/parser.ts';
+import { createReader, grammarOf, type Reader } from '../src/parser.ts';
 import type { TextFile } from './project.ts';
 
-/** A thread that parses the files it is given, one batch at a time. */
-const languages = new URL(self.location.href).searchParams.getAll('language') as LanguageId[];
-const create = (): Promise<Reader> => createReader(languages, ({ wasm }) => new URL('../grammars/' + wasm, import.meta.url).href, new URL('../lib/web-tree-sitter.wasm', import.meta.url).href);
-let parsers: Promise<{ current: Reader; create: typeof create }> | null = null;
+/** The first message to this thread. */
+export interface Setup {
+  languages: LanguageId[];
+  /** One for each language, in the same order. They come from the page, so our server does not see which languages a project has. */
+  grammars: Uint8Array[];
+}
 
-self.onmessage = async ({ data }: MessageEvent<TextFile[]>): Promise<void> => {
-  parsers ??= create().then((current) => ({ current, create }));
-  self.postMessage(await readEach(data, await parsers, ({ text }) => text));
+let create: () => Promise<Reader> = () => Promise.reject(new Error('No setup'));
+let parsers: { current: Reader; create: () => Promise<Reader> } | null = null;
+
+/** Parses the files it is given, one batch at a time. Answers null when that fails. */
+self.onmessage = async ({ data }: MessageEvent<Setup | TextFile[]>): Promise<void> => {
+  if (!Array.isArray(data)) {
+    const { languages, grammars } = data;
+    const byFile = new Map(languages.map((language, index) => [grammarOf(language), grammars[index]]));
+    create = () => createReader(languages, ({ wasm }) => byFile.get(wasm) ?? new Uint8Array(), new URL('../lib/web-tree-sitter.wasm', import.meta.url).href);
+    return;
+  }
+  try {
+    parsers ??= { current: await create(), create };
+    self.postMessage(await readEach(data, parsers, ({ text }) => text));
+  } catch {
+    self.postMessage(null);
+  }
 };

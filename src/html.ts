@@ -126,13 +126,18 @@ function gaps({ unresolved, filesWithSyntaxErrors, skipped, earlySupportFiles }:
 
 const SEVERITY_NAMES: Record<Severity, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
+/** A browser cannot show a table of any length. */
+const ROWS = 1000;
+
 function findingsOf(severity: Severity, main: Finding[]): string {
   const findings = inOrder(main.filter((finding) => finding.severity === severity));
   if (findings.length === 0) return '';
   const groups = new Map<string, Finding[]>();
   for (const finding of findings) {
     const key = finding.purpose + ' ' + (finding.service ?? '');
-    groups.set(key, [...(groups.get(key) ?? []), finding]);
+    const group = groups.get(key);
+    if (group) group.push(finding);
+    else groups.set(key, [finding]);
   }
   const used = new Set<string>();
   const sections = [...groups.values()].map((group) => {
@@ -147,8 +152,8 @@ function findingsOf(severity: Severity, main: Finding[]): string {
     return `<section class="group"${attribute}><h3>${title}${first.service ? ' in ' + first.service : ''} <span class="count">${plural(group.length, 'finding')}</span></h3><p>${severity === 'low' ? HYBRID : why}</p>
 <div class="fix"><h4>How to fix it</h4><p>${escape(first.fix)}</p>${recipes.length > 0 ? '<ul class="links"><li>Code examples:</li>' + recipes.map((name) => '<li><a href="#' + name + '">' + recipeTitle(name) + '</a></li>').join('') + '</ul>' : ''}</div>
 <table><thead><tr><th scope="col">File and line</th><th scope="col">Algorithm</th></tr></thead><tbody>
-${group.map(row).join('\n')}
-</tbody></table></section>`;
+${group.slice(0, ROWS).map(row).join('\n')}
+</tbody></table>${group.length > ROWS ? '<p>Not shown here: ' + (group.length - ROWS).toLocaleString('en') + ' more. The JSON report of the command line tool lists all.</p>' : ''}</section>`;
   });
   return `<h2><span class="${severity}">${SEVERITY_NAMES[severity]}:</span> ${list(findings.map((finding) => PURPOSES[finding.purpose].short))}</h2>${sections.join('\n')}\n`;
 }

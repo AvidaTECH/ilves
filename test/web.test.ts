@@ -3,7 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findFiles } from '../src/files.ts';
-import { readFolder } from '../web/folder.ts';
+import { goModuleName } from '../src/paths.ts';
+import { listOf, readFolder } from '../web/folder.ts';
 import { download, parseLink, type TreeItem } from '../web/github.ts';
 import { MAX_FILES, ScanProblem } from '../web/project.ts';
 
@@ -47,7 +48,7 @@ test('the web page reads the same files as the command line', async () => {
 
 test('the web page leaves out links, submodules and build output', async () => {
   const blob = { type: 'blob', mode: '100644', size: 10 };
-  const items = [{ ...blob, path: 'src/A.java' }, { ...blob, path: 'link/B.java', mode: '120000' }, { path: 'module.java', type: 'commit', mode: '160000' }, { ...blob, path: 'node_modules/x/index.js' }, { ...blob, path: 'target/C.java' }, { ...blob, path: 'big.go', size: 3 * 1024 * 1024 }];
+  const items = [{ ...blob, path: 'src/A.java' }, { ...blob, path: 'link/B.java', mode: '120000' }, { path: 'module.java', type: 'commit', mode: '160000' }, { ...blob, path: 'node_modules/x/index.js' }, { ...blob, path: 'target/C.java' }, { ...blob, path: 'big.go', size: 3 * 1024 * 1024 }, { ...blob, path: '../../other/name/HEAD/D.java' }];
   const { files, skipped } = await download(repository, () => undefined, async (input) => (String(input).includes('/git/trees/') ? Response.json({ tree: items, truncated: false }) : new Response('class A {}')));
   assert.deepEqual(files, [{ path: 'src/A.java', language: 'java', text: 'class A {}' }]);
   assert.deepEqual(skipped, [{ path: 'big.go', reason: 'too large' }]);
@@ -100,10 +101,21 @@ test('the web page reads a folder like the command line, in both ways that brows
     },
   });
   const local = await findFiles(fixtures);
-  for (const folder of [tree.map(({ path }) => asFile(path)), asHandle('', 'fixtures') as FileSystemDirectoryHandle]) {
+  // Safari sends files to a worker without their path.
+  const inWorker = listOf(tree.map(({ path }) => asFile(path))).map((item) => ({ ...item, file: new File([item.file], item.file.name) }));
+  for (const folder of [inWorker, asHandle('', 'fixtures') as FileSystemDirectoryHandle]) {
     const { files, skipped } = await readFolder(folder, () => undefined);
     assert.deepEqual(files.map(({ text: _text, ...file }) => file), local.files);
     assert.deepEqual(skipped, local.skipped);
     assert.ok(files.every((file) => file.text === readFileSync(fixtures + '/' + file.path, 'utf8')));
   }
+});
+
+test('many or slow go.mod files do not hold up a scan', async () => {
+  const started = Date.now();
+  for (let count = 0; count < 100; count++) assert.equal(goModuleName('\n'.repeat(65_536)), undefined);
+  assert.ok(Date.now() - started < 2000);
+  assert.equal(goModuleName('// comment\r\n\r\nmodule "example.com/shop"\r\n'), 'example.com/shop');
+  const blob = { type: 'blob', mode: '100644', size: 10 };
+  await failsWith(respond([{ ...blob, path: 'main.go' }, ...Array.from({ length: MAX_FILES }, (_, index) => ({ ...blob, path: 'm' + index + '/go.mod' }))]), 'too-large');
 });

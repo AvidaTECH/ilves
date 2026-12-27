@@ -22,7 +22,7 @@ export interface TreeItem extends Partial<ListedFile> {
   mode: string;
 }
 
-/** Only these two addresses are used. No cookies or logins are sent, and GitHub does not learn which page asked. */
+/** Only these two addresses are used. No cookies or logins are sent. GitHub sees which website asked, because browsers always say so. */
 const OPTIONS: RequestInit = { credentials: 'omit', referrerPolicy: 'no-referrer' };
 
 /** Waits before the next tries. A short break in the network must not end the scan. */
@@ -63,8 +63,8 @@ export async function download({ owner, name }: Repository, onProgress: Progress
   if (!response.ok) throw new ScanProblem({ kind: 'offline' });
   const { tree, truncated } = (await response.json()) as { tree: TreeItem[]; truncated: boolean };
   if (truncated) throw new ScanProblem({ kind: 'too-large', files: null });
-  // Mode 120000 is a link to another file. Submodules have the type 'commit'.
-  const listed = tree.filter(({ type, mode }) => type === 'blob' && mode !== '120000').map(({ path, size = 0 }) => ({ path, size }));
+  // Mode 120000 is a link to another file. Submodules have the type 'commit'. A path with '..' would lead to another repository.
+  const listed = tree.filter(({ path, type, mode }) => type === 'blob' && mode !== '120000' && !/(^|\/)\.{1,2}(\/|$)/.test(path)).map(({ path, size = 0 }) => ({ path, size }));
   const read = async ({ path }: ListedFile): Promise<ArrayBuffer | null> => {
     const file = await request('https://raw.githubusercontent.com/' + owner + '/' + name + '/HEAD/' + path.split('/').map(encodeURIComponent).join('/'), fetcher);
     return file.ok ? file.arrayBuffer() : null;
