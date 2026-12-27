@@ -120,9 +120,13 @@ export const SCRIPT_OBJECTS: { made: RegExp; member: RegExp; family: Family; pur
   { made: /^node-forge\.pki\.(createCertificat(e|ionRequest)|certificat(e|ionRequest)From(Pem|Asn1))$/, member: /^(sign|verify)$/, family: 'RSA', purpose: 'signature' },
 ];
 
+/** 'new issuer.Client(settings)' of openid-client checks signed logins. The settings or the login service choose the algorithm. */
+export const OPENID_ISSUER = /^openid-client\.Issuer(\.discover)?$/;
+
 /** Settings that turn on signing, whatever their value is. */
 export const SCRIPT_PRESENT: { packages: string[]; name: string; family: Family; api: string }[] = [
   { packages: ['nodemailer'], name: 'dkim', family: 'Classical', api: 'nodemailer dkim' },
+  { packages: ['@octokit/auth-app'], name: 'authStrategy', family: 'RSA', api: '@octokit/auth-app authStrategy' },
   { packages: ['@azure/msal-node'], name: 'clientCertificate', family: 'RSA', api: '@azure/msal-node clientCertificate' },
 ];
 

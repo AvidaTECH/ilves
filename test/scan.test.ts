@@ -461,6 +461,24 @@ test('a JavaScript algorithm that no caller names is listed as not checked', asy
   assert.deepEqual([called.detections.map((found) => found.file), called.unresolved.length], [['src/b.mjs'], 0]);
 });
 
+test('JavaScript calls with an unknown algorithm are listed once, where the crypto is', async () => {
+  const helper = 'import * as jose from "jose";\nexport const token = (options, key) => new jose.SignJWT({}).setProtectedHeader({ alg: options.algorithm }).sign(key);\n';
+  const callers = 'import { token } from "./token.mjs";\nexport const first = (request) => token({ algorithm: request.auth.algorithm }, 1);\nfirst(read());\nfirst(load());\ntoken({ algorithm: process.env.ALG }, 2);\n';
+  const open = await scan(project({ 'src/token.mjs': helper, 'src/use.mjs': callers }));
+  assert.deepEqual([open.detections.length, open.unresolved.map((call) => call.file + ':' + call.line)], [0, ['src/token.mjs:2']]);
+  // One caller with a known name is a finding. The others still make the call unclear.
+  const both = await scan(project({ 'src/token.mjs': helper, 'src/use.mjs': callers + 'token({ algorithm: "RS256" }, 3);\n' }));
+  assert.deepEqual([both.detections.map((item) => item.file + ':' + item.line), both.unresolved.map((call) => call.file + ':' + call.line)], [['src/use.mjs:6'], ['src/token.mjs:2']]);
+});
+
+test('logins with openid-client and GitHub Apps', async () => {
+  const login = 'import { Issuer } from "openid-client";\nexport async function login(url) {\n  const issuer = await Issuer.discover(url);\n  new issuer.Client({ client_id: "a" });\n  new issuer.Client({ client_id: "a", id_token_signed_response_alg: "ES256" });\n  const own = new Issuer({ issuer: url });\n  return new own.Client({ client_id: "b" });\n}\n';
+  const app = 'import { createAppAuth } from "@octokit/auth-app";\nimport { Octokit } from "octokit";\nexport const app = (auth) => new Octokit({ authStrategy: createAppAuth, auth });\n';
+  const { detections, unresolved } = await scan(project({ 'login.mjs': login, 'app.mjs': app }));
+  assert.deepEqual(detections.map((item) => item.file + ':' + item.line + ' ' + item.family), ['app.mjs:3 RSA', 'login.mjs:5 ECDSA']);
+  assert.deepEqual(unresolved.map((call) => call.line), [4, 7]);
+});
+
 test('a project with JavaScript gets no A yet', () => {
   const run = (files: Record<string, string>): string => spawnSync(process.execPath, [cli, 'scan', project(files), '--strict'], { encoding: 'utf8' }).stdout;
   const java = { 'src/A.java': 'class A {}' };
