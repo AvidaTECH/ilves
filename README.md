@@ -65,6 +65,7 @@ Instead of `.` you can use another folder or an `https` repository URL. The scan
 | Option | What it does |
 |---|---|
 | `--fail-on <severity>` | Exit with code 1 at `high`, `medium` or `low` and above |
+| `--html <file>` | One page for managers and auditors, to read in a browser or save as PDF, new in 0.4.0 |
 | `--sarif <file>` | Report for code scanning tools |
 | `--code-quality <file>` | Report for [GitLab merge requests](docs/ci.md#gitlab), new in 0.4.0 |
 | `--cbom <file>` | CycloneDX 1.6 list of the algorithms found |

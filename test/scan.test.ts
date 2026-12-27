@@ -10,6 +10,7 @@ import { rewriteNewSyntax } from '../src/languages/java.ts';
 import { rewriteKotlinSyntax } from '../src/languages/kotlin-syntax.ts';
 import { toFinding } from '../src/findings.ts';
 import { gradeOf } from '../src/grade.ts';
+import { toHtml } from '../src/html.ts';
 import { projectName, toMetrics } from '../src/metrics.ts';
 import { readFiles } from '../src/read.ts';
 import { readRecipe, recipeNames, recipesFor } from '../src/recipes.ts';
@@ -326,6 +327,35 @@ test('a key in Google Cloud KMS gets its own rule and advice', async () => {
   assert.match(finding?.fix ?? '', /PQ_SIGN_ML_DSA_65/);
   assert.deepEqual(finding?.recipes, []);
   assert.deepEqual(result.otherCrypto?.uses.map((use) => use.family).sort(), ['AES', 'SHA-2']);
+});
+
+test('html: a page without scripts that shows text from the project only as text', async () => {
+  const page = (files: Record<string, string>): string => {
+    const root = project(files);
+    const { stdout } = spawnSync(process.execPath, [cli, 'scan', '.', '--html', 'out.html', '--all-crypto'], { cwd: root, encoding: 'utf8' });
+    assert.match(stdout, /Report saved: out\.html\n$/);
+    return readFileSync(join(root, 'out.html'), 'utf8');
+  };
+  const rsa = 'import javax.crypto.*; class A { void m() throws Exception { Cipher.getInstance("RSA"); Cipher.getInstance(System.getenv("X")); Cipher.getInstance("AES"); } }';
+  const signature = 'import java.security.*; class B { void m() throws Exception { Signature.getInstance("SHA256withRSA"); } }';
+  const html = page({ 'src/A.java': rsa, 'src/B.java': signature, 'src/test/java/T.java': rsa });
+  for (const text of ['aria-label="Grade D"', '1 of them protects secret data', '<b>A.java:1</b>', '<b>B.java:1</b>', '1 crypto call chooses its algorithm', 'Test code has 1 more finding. It does', 'It is not a security certification.', 'KeyPairGenerator.getInstance(&quot;ML-KEM-768&quot;)', 'Other cryptography']) assert.ok(html.includes(text), text);
+  // Every link inside the page leads somewhere, and no two places have the same name.
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(target), target);
+  assert.match(page({ 'A.java': 'class A {}' }), /Grade A.*found no quantum-vulnerable/s);
+  assert.match(page({ 'A.java': signature }), /Grade C.*needs a plan/s);
+  assert.match(page({ 'a.txt': '' }), /No grade.*found no code/s);
+
+  const evil = '<script>alert(1)</script><img src=x onerror=alert(1)>"\'&' + String.fromCodePoint(0x202e);
+  const { detections, ...rest } = await scan(project({ 'A.java': rsa }), true);
+  const findings = detections.map(toFinding).map((finding) => ({ ...finding, file: evil + '/' + evil, algorithm: evil, source: { file: evil, line: 1 } }));
+  const other = { file: evil, line: 1, api: evil };
+  const hostile = toHtml({ version: '1', grade: 'D', ...rest, findings, unresolved: [other], filesWithSyntaxErrors: [evil], skipped: [{ path: evil, reason: 'unreadable' }] }, evil, new Date(), () => 'code');
+  assert.doesNotMatch(hostile, /<script|<img|[\p{Cf}]/u);
+  assert.ok(hostile.includes('&lt;script&gt;alert(1)&lt;/'));
+  assert.deepEqual([...hostile.matchAll(/https?:[^"]+/g)].map((match) => match[0]), ['https://github.com/AvidaTECH/ilves']);
 });
 
 test('metrics: totals without file names', async () => {

@@ -23,6 +23,7 @@ Only the newest release gets security fixes.
 - Source files over 2 MB are not read. They are listed as skipped.
 - The scan uses the network only to clone an `https` URL that you pass in. The clone runs `git` with hooks, submodules and symbolic links turned off, and the copy is deleted after the scan.
 
+- The HTML report has no scripts and loads nothing from the network. Text from the scanned project is shown as text and cannot change the page.
 - One bad file does not stop the scan. Files that take too long or need too much memory are listed as skipped.
 
 Known limits:
