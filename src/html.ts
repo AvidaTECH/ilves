@@ -173,7 +173,7 @@ ${rows.length > 0 ? '<table><thead><tr><th scope="col">Algorithm</th><th scope="
 const LOGO = `<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="#000"/><path d="M98 44 L142 122 L206 164 H306 L370 122 L414 44 L404 236 L452 352 L388 350 L372 420 L306 398 L256 424 L206 398 L140 420 L124 350 L60 352 L108 236Z" fill="#fff"/><path d="M146 238 L226 270 L206 298 L164 286Z M366 238 L286 270 L306 298 L348 286Z M222 326 H290 L264 356 V378 H248 V356Z" fill="#000"/></svg>`;
 
 /** Everything is in the page: no fonts, pictures or styles from elsewhere. */
-const STYLE = `:root{--bg:#fff;--soft:#f2f4f5;--ink:#111416;--dim:#566068;--line:#d5dade;--edge:#7b868d;--high:#b3202c;--med:#8a5a00;--link:#0b5c8a;color-scheme:light dark}
+export const STYLE = `:root{--bg:#fff;--soft:#f2f4f5;--ink:#111416;--dim:#566068;--line:#d5dade;--edge:#7b868d;--high:#b3202c;--med:#8a5a00;--link:#0b5c8a;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#121517;--soft:#1c2124;--ink:#eef1f2;--dim:#a0abb2;--line:#343c41;--edge:#7b868d;--high:#ff8086;--med:#e6b04a;--link:#7cc4ee}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%}

@@ -1,0 +1,40 @@
+name: Web page
+# Builds the image of the web page. It does not go live by itself: the server runs one exact image, named in our private server settings.
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'src/**', 'recipes/**', 'scripts/**', 'package*.json', '.dockerignore', '.github/workflows/web.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: web
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/avidatech/ilves-web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run build:web
+      - run: docker build --file web/Dockerfile --label org.opencontainers.image.source=https://github.com/AvidaTECH/ilves --tag "$IMAGE:$GITHUB_SHA" .
+      - name: The image must start and serve the page with its rules
+        run: |
+          docker run --detach --name web --read-only --tmpfs /tmp --publish 127.0.0.1:8080:8080 "$IMAGE:$GITHUB_SHA"
+          curl --silent --fail --retry 10 --retry-all-errors --retry-delay 1 --dump-header headers.txt --output page.html http://127.0.0.1:8080/
+          grep -qi "content-security-policy: default-src 'none'" headers.txt
+          grep -q 'Choose a folder' page.html
+          curl --silent --fail --output /dev/null http://127.0.0.1:8080/web/scan-thread.js
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

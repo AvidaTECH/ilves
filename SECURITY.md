@@ -26,7 +26,18 @@ Only the newest release gets security fixes.
 - The HTML report has no scripts and loads nothing from the network. Text from the scanned project is shown as text and cannot change the page.
 - One bad file does not stop the scan. Files that take too long or need too much memory are listed as skipped.
 
-Known limits:
+## What the web page does
+
+The page at https://ilves.avidatech.eu runs the same scanner in your browser.
+
+- The browser reads a folder that you choose, or downloads the files of a public repository from GitHub. The code, the link and the result are not sent to Avida TECH.
+- A folder is only read, never changed or uploaded. Some browsers still ask if you want to upload it.
+- For a repository, GitHub sees the requests, as it does when you open the repository there.
+- The page can connect only to its own address, `api.github.com` and `raw.githubusercontent.com`. The browser enforces this.
+- It never asks for a password or token. It has no cookies and no tracking, and the server keeps no access log.
+- The result stays in the open page. It is gone when you close it, unless you save the report.
+
+## Known limits
 
 - `npx ilves` runs a copy of `ilves` from the current project if there is one. For code you do not trust, use `npm install --global ilves`.
 - A project made only to be slow, with thousands of classes that share a helper name, can still take a long time. Set a time limit for the job in CI.

@@ -1,0 +1,26 @@
+/* The colours and the report itself come from report.css, which the build takes from src/html.ts. */
+.site{display:flex;align-items:center;gap:12px;max-width:960px;margin:0 auto;padding:20px 40px;font-size:15px}
+.site img{width:36px;height:36px;border-radius:8px;border:1px solid var(--line)}.site strong{font-size:18px;flex:1}.site a{color:var(--ink)}
+.view{max-width:960px;margin:0 auto;padding:44px 40px 56px}[hidden]{display:none!important}
+section.view h1{font-size:44px;line-height:1.1;max-width:22ch}#result main>header svg{display:none}.lead{margin-top:16px;font-size:19px;color:var(--dim);max-width:60ch}
+.ask{margin-top:32px;max-width:720px}.ask label{display:block;font-weight:600;margin-bottom:8px}
+.line{display:flex;gap:10px}.line input{flex:1;min-width:0;font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:12px 14px}
+.go{font:inherit;font-weight:600;font-size:17px;background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:8px;padding:12px 24px;cursor:pointer}
+.plain{font:inherit;font-weight:600;background:transparent;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:9px 16px;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.hint{margin-top:10px;font-size:15px;color:var(--dim)}
+.facts{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:0 32px;border-top:1px solid var(--line)}
+.facts li{padding-top:18px}.facts strong{display:block;margin-bottom:4px}.facts li{color:var(--dim);font-size:15px}.facts strong{color:var(--ink);font-size:16px}
+.cmd{margin-top:14px;padding:14px 16px;background:var(--soft);border-radius:8px;overflow-x:auto}
+.steps{list-style:none;margin:32px 0 0;padding:0;max-width:720px;border-top:1px solid var(--line)}
+.steps li{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);color:var(--dim)}.steps .now{color:var(--ink);font-weight:600}.steps .done{color:var(--ink)}
+progress{width:100%;max-width:720px;height:10px;margin-top:28px;accent-color:var(--ink)}
+.note{margin-top:28px;max-width:720px;padding:20px 24px;border:1px solid var(--edge);border-radius:10px}.note h2{margin:0 0 8px;font-size:21px}.note p+p{margin-top:8px}.note .cmd{margin-bottom:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:960px;margin:0 auto;padding:16px 40px 0}.bar span{flex:1;min-width:200px;color:var(--dim);font-size:15px}
+.foot{max-width:960px;margin:0 auto;padding:18px 40px 40px}.foot div{border-top:1px solid var(--line);padding-top:16px;font-size:14px;color:var(--dim)}
+@media (max-width:700px){.site,.view,.bar,.foot{padding-left:18px;padding-right:18px}.view{padding-top:20px}section.view h1{font-size:33px}.bar span{flex:1 0 100%}.lead{font-size:17px}.line{flex-direction:column}.facts{grid-template-columns:1fr}.site span{display:none}}
+@media print{.site,.bar,.foot{display:none}}
+.view h1:focus{outline:none}.act{margin-top:24px}.bad{margin-top:10px;color:var(--high)}
+#result{max-width:none;padding:0}#result main{padding-top:24px}#problem-name{overflow-wrap:anywhere}
+.link{font:inherit;color:var(--link);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.own{margin-top:22px}.own p{margin:0 0 10px}

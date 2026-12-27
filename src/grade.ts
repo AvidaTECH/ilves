@@ -1,6 +1,6 @@
-import { isTestPath } from './files.ts';
+import { isTestPath } from './paths.ts';
 import type { Finding } from './findings.ts';
-import type { ScanResult } from './scan.ts';
+import type { ScanResult } from './result.ts';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
 

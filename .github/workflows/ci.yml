@@ -23,6 +23,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run build:web
       - run: node dist/cli.js scan test/fixtures
   action:
     # Uses this repo's own action the way another project would.

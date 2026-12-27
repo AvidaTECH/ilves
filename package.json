@@ -41,8 +41,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-grammars.mjs",
+    "build:web": "node scripts/build-web.mjs",
     "lint": "biome lint --error-on-warnings",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web --noEmit",
     "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build",
     "test": "node --test \"test/*.test.ts\""
   },

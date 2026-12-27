@@ -1,0 +1,3 @@
+*
+!dist-web
+!web/nginx.conf

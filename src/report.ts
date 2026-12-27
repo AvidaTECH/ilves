@@ -1,6 +1,6 @@
 import type { Unresolved } from './engine.ts';
-import type { ScanResult } from './scan.ts';
-import type { SkippedFile } from './files.ts';
+import type { ScanResult } from './result.ts';
+import type { SkippedFile } from './paths.ts';
 import { SEVERITIES, usualSeverity, type Finding, type Severity } from './findings.ts';
 import { GRADE_NOTE, notFullyRead, type Grade } from './grade.ts';
 
