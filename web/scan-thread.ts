@@ -1,10 +1,12 @@
 import { readInBatches, threadsFor, TIMEOUTS, type Parsed, type Thread } from '../src/batches.ts';
 import { toHtml } from '../src/html.ts';
-import { recipeFile } from '../src/recipes.ts';
+import { allGrammars, grammarOf } from '../src/parser.ts';
+import { recipeFile, recipeNames } from '../src/recipes.ts';
 import { reportOf, resultOf } from '../src/result.ts';
 import { readFolder, type Folder } from './folder.ts';
 import { download, type Repository } from './github.ts';
 import { ScanProblem, type Problem, type TextFile } from './project.ts';
+import type { Setup } from './reader-thread.ts';
 
 /** What the visitor wants to scan. */
 export type Source = { name: string; repository: Repository } | { name: string; folder: Folder };
@@ -32,15 +34,19 @@ async function scan(source: Source): Promise<string> {
   };
   const { files, skipped } = 'folder' in source ? await readFolder(source.folder, onProgress) : await download(source.repository, onProgress);
   send({ kind: 'reading' });
-  const address = new URL('./reader-thread.js', import.meta.url);
-  for (const language of new Set(files.map((file) => file.language))) address.searchParams.append('language', language);
-  const parsed = await readInBatches(files, threadsFor(files.length, navigator.hardwareConcurrency), TIMEOUTS, () => startReader(address));
+  // Every scan loads all grammars and all examples. Our server would otherwise see the languages and a part of the result.
+  const load = async <T>(names: string[], path: (name: string) => string, read: (response: Response) => Promise<T>): Promise<Map<string, T>> => new Map(await Promise.all(names.map(async (name): Promise<[string, T]> => [name, await read(await own(path(name)))])));
+  const [grammars, examples] = await Promise.all([
+    load(allGrammars(), (name) => 'grammars/' + name, async (response) => new Uint8Array(await response.arrayBuffer())),
+    load(recipeNames(), (name) => 'recipes/' + recipeFile(name), (response) => response.text()),
+  ]);
+  const languages = [...new Set(files.map((file) => file.language))];
+  const setup: Setup = { languages, grammars: languages.map((language) => grammars.get(grammarOf(language)) ?? new Uint8Array()) };
+  const parsed = await readInBatches(files, threadsFor(files.length, navigator.hardwareConcurrency), TIMEOUTS, () => startReader(setup));
   // One file can be too complex. All of them means that the parsers did not start.
   if (files.length > 0 && parsed.every((result) => result === 'too complex')) throw new Error('Nothing could be read');
   const { version } = (await (await own('version.json')).json()) as { version: string };
   const report = reportOf(resultOf(files, skipped, parsed), version);
-  const names = new Set(report.findings.filter((finding) => !finding.inTests).flatMap((finding) => finding.recipes));
-  const examples = new Map(await Promise.all([...names].map(async (name): Promise<[string, string]> => [name, await (await own('recipes/' + recipeFile(name))).text()])));
   return toHtml(report, source.name, new Date(), (name) => examples.get(name) ?? '');
 }
 
@@ -51,8 +57,9 @@ async function own(path: string): Promise<Response> {
   return response;
 }
 
-function startReader(address: URL): Thread<TextFile> {
-  const worker = new Worker(address, { type: 'module' });
+function startReader(setup: Setup): Thread<TextFile> {
+  const worker = new Worker(new URL('./reader-thread.js', import.meta.url), { type: 'module' });
+  worker.postMessage(setup);
   const ask = (files: TextFile[], timeout: number): Promise<Parsed[] | null> =>
     new Promise((resolve) => {
       const finish = (result: Parsed[] | null): void => {
@@ -61,7 +68,7 @@ function startReader(address: URL): Thread<TextFile> {
         resolve(result);
       };
       const timer = setTimeout(() => finish(null), timeout);
-      worker.onmessage = ({ data }: MessageEvent<Parsed[]>) => finish(data);
+      worker.onmessage = ({ data }: MessageEvent<Parsed[] | null>) => finish(data);
       worker.onerror = worker.onmessageerror = () => finish(null);
       worker.postMessage(files);
     });

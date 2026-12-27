@@ -31,10 +31,13 @@ const ADAPTERS: Record<LanguageId, Adapter> = {
   typescript: { grammar: 'tree-sitter-typescript', wasm: 'tree-sitter-typescript.wasm', read: (root, path) => readScript(root, path, 'typescript'), split: (text) => [rewriteScript(text)] },
 };
 
+export const grammarOf = (language: LanguageId): string => ADAPTERS[language].wasm;
+export const allGrammars = (): string[] => Object.values(ADAPTERS).map(({ wasm }) => wasm);
+
 export type Reader = (text: string, path: string, language: LanguageId, folder?: string) => SourceFile[];
 
-/** 'locate' gives the file or address of a grammar. 'library' is the address of the parser itself, when it is not next to its script. */
-export async function createReader(languages: Iterable<LanguageId>, locate: (grammar: Grammar) => string, library?: string): Promise<Reader> {
+/** 'locate' gives the file or the content of a grammar. 'library' is the address of the parser itself, when it is not next to its script. */
+export async function createReader(languages: Iterable<LanguageId>, locate: (grammar: Grammar) => string | Uint8Array, library?: string): Promise<Reader> {
   await Parser.init(library === undefined ? undefined : { locateFile: () => library });
   const parsers = new Map<LanguageId, Parser>();
   for (const id of new Set(languages)) {

@@ -45,7 +45,7 @@ export async function readProject<T extends ListedFile>(listed: T[], read: (file
   let bytes = 0;
   for (const file of listed) {
     if (isInSkippedFolder(file.path)) continue;
-    if (/(^|\/)go\.mod$/.test(file.path)) goMods.push(file);
+    if (/(^|\/)go\.mod$/.test(file.path) && file.size <= MAX_FILE_BYTES) goMods.push(file);
     const language = sourceLanguage(file.path);
     if (!language) continue;
     if (file.size > MAX_FILE_BYTES) skipped.push({ path: file.path, reason: 'too large' });
@@ -55,17 +55,17 @@ export async function readProject<T extends ListedFile>(listed: T[], read: (file
       bytes += file.size;
     }
   }
-  if (files.length > MAX_FILES || bytes > MAX_MEGABYTES * 1024 * 1024) throw new ScanProblem({ kind: 'too-large', files: files.length });
+  if (files.some((file) => file.language === 'go')) for (const { size } of goMods) bytes += size;
+  else goMods.length = 0;
+  if (files.length + goMods.length > MAX_FILES || bytes > MAX_MEGABYTES * 1024 * 1024) throw new ScanProblem({ kind: 'too-large', files: files.length });
 
   // The command line keeps the mark at the start of some files too, so the parser sees the same text.
   const textOf = (data: ArrayBuffer | null): string | null => (data ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(data) : null);
   const goModules = new Map<string, string>();
-  if (files.some((file) => file.language === 'go')) {
-    await inParallel(goMods, atOnce, async (file) => {
-      const module = goModuleName((textOf(await read(file)) ?? '').slice(0, MAX_GO_MOD_BYTES));
-      if (module) goModules.set(file.path.split('/').slice(0, -1).join('/'), module);
-    });
-  }
+  await inParallel(goMods, atOnce, async (file) => {
+    const module = goModuleName((textOf(await read(file)) ?? '').slice(0, MAX_GO_MOD_BYTES));
+    if (module) goModules.set(file.path.split('/').slice(0, -1).join('/'), module);
+  });
   const found = inOrder(files, skipped, goModules);
   const texts: (string | null)[] = [];
   let done = 0;

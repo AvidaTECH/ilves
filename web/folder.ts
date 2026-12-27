@@ -1,15 +1,19 @@
 import { isSkippedFolder, sourceLanguage, type SkippedFile } from '../src/paths.ts';
-import { readProject, type ListedFile, type Progress, type Project } from './project.ts';
-
-/** A folder on the visitor's computer. Some browsers give the folder itself, others a list of all files in it. */
-export type Folder = FileSystemDirectoryHandle | File[];
+import { isInSkippedFolder, readProject, type ListedFile, type Progress, type Project } from './project.ts';
 
 type Listed = ListedFile & { file: File };
 
+/** A folder on the visitor's computer. Some browsers give the folder itself, others a list of all files in it. */
+export type Folder = FileSystemDirectoryHandle | Listed[];
+
+/** Must run in the page: Safari loses the path of a file when the file is sent to a worker. The first part of each path is the name of the chosen folder. */
+export function listOf(files: File[]): Listed[] {
+  return files.map((file) => ({ path: file.webkitRelativePath.split('/').slice(1).join('/'), size: file.size, file })).filter(({ path }) => (sourceLanguage(path) || /(^|\/)go\.mod$/.test(path)) && !isInSkippedFolder(path));
+}
+
 export async function readFolder(folder: Folder, onProgress: Progress): Promise<Project> {
   const skipped: SkippedFile[] = [];
-  // The first part of each path is the name of the chosen folder.
-  const listed = Array.isArray(folder) ? folder.map((file) => ({ path: file.webkitRelativePath.split('/').slice(1).join('/'), size: file.size, file })) : await listFiles(folder, skipped);
+  const listed = Array.isArray(folder) ? folder : await listFiles(folder, skipped);
   const read = ({ file }: Listed): Promise<ArrayBuffer | null> => file.arrayBuffer().catch(() => null);
   return readProject(listed, read, 16, onProgress, skipped);
 }
